@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>英単語クイズ</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+    background: #f3f5f9; color: #1f2937; min-height: 100vh;
+    display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px;
+  }
+  .card {
+    background: #fff; width: 100%; max-width: 640px; border-radius: 14px;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.08); padding: 28px 24px;
+  }
+  h1 { font-size: 20px; margin: 0 0 6px; color: #1e3a8a; }
+  h2 { font-size: 20px; margin: 0 0 8px; }
+  .sub { color: #6b7280; font-size: 14px; margin: 0 0 22px; }
+  .hidden { display: none !important; }
+  .btn {
+    border: none; border-radius: 10px; padding: 12px 18px; font-size: 16px;
+    cursor: pointer; background: #1e40af; color: #fff; transition: background .15s;
+  }
+  .btn:hover { background: #1e3a8a; }
+  .btn:disabled { background: #9ca3af; cursor: default; }
+  .btn.secondary { background: #e5e7eb; color: #111827; }
+  .btn.secondary:hover { background: #d1d5db; }
+  .label-title { font-weight: bold; margin: 0 0 8px; }
+  .opt-group { display: grid; gap: 10px; margin-bottom: 22px; }
+  .opt-group.two { grid-template-columns: 1fr 1fr; }
+  .opt-group.four { grid-template-columns: 1fr 1fr; }
+  .opt-group label {
+    border: 2px solid #cbd5e1; border-radius: 10px; padding: 12px 10px;
+    text-align: center; cursor: pointer; font-weight: bold; font-size: 15px;
+  }
+  .opt-group input { display: none; }
+  .opt-group label:has(input:checked) { border-color: #1e40af; background: #eff6ff; color: #1e40af; }
+  .top-bar { display: flex; justify-content: flex-end; align-items: center; margin-bottom: 14px; }
+  .word { font-size: 32px; font-weight: bold; margin: 16px 0 12px; text-align: center; letter-spacing: .5px; min-height: 48px; }
+  .status { text-align: center; color: #6b7280; font-size: 14px; margin: 8px 0 16px; line-height: 1.6; }
+  .reveal { width: 100%; }
+  .result { margin-top: 20px; padding: 16px; border-radius: 10px; background: #f9fafb; border: 1px solid #e5e7eb; }
+  .result p { margin: 8px 0; line-height: 1.6; font-size: 15px; }
+  .result ol { margin: 4px 0 8px; padding-left: 22px; font-size: 15px; line-height: 1.6; }
+  .label { font-size: 13px; color: #6b7280; margin-bottom: 0 !important; }
+  .pron { color: #4b5563; font-size: 15px; margin-left: 4px; }
+  .pos { display: inline-block; background: #1e40af; color: #fff; border-radius: 6px; padding: 2px 8px; font-size: 13px; margin-right: 6px; }
+  .freq { display: inline-block; font-size: 14px; color: #b45309; }
+  .ex { color: #374151; font-style: italic; }
+  .actions { margin-top: 18px; display: flex; justify-content: space-between; gap: 10px; }
+  .end { text-align: center; padding: 20px 0; }
+  .end p { font-size: 18px; margin: 10px 0 24px; }
+  .note { font-size: 12px; color: #9ca3af; margin-top: 24px; text-align: center; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="card">
+
+  <!-- 動作確認用：スクリプトが動くと消える。残る場合はJavaScriptが実行されていない -->
+  <div id="diag" style="background:#fef3c7;color:#92400e;padding:10px;font-size:13px;border-radius:8px;margin-bottom:12px;">
+    JavaScriptが実行されていません。Safariの設定でJavaScriptが有効か確認するか、ファイルをネット上に置いて開いてください。
+  </div>
+
+  <!-- スタート画面 -->
+  <div id="start">
+    <h1>英単語クイズ</h1>
+    <p class="sub">インターネットから単語を収集し、ランダムに出題します。「終わる」ボタンを押すまで続きます。</p>
+
+    <p class="label-title">出題形式を選んでください</p>
+    <div class="opt-group two">
+      <label><input type="radio" name="mode" value="en2ja" checked><span>英語 → 日本語</span></label>
+      <label><input type="radio" name="mode" value="ja2en"><span>日本語 → 英語</span></label>
+    </div>
+
+    <p class="label-title">出題範囲を選んでください（単独・複数選択可）</p>
+    <div class="opt-group four">
+      <label><input type="checkbox" name="range" value="1"><span>中学</span></label>
+      <label><input type="checkbox" name="range" value="2"><span>高校１年</span></label>
+      <label><input type="checkbox" name="range" value="3"><span>高校２年</span></label>
+      <label><input type="checkbox" name="range" value="4" checked><span>高校３年</span></label>
+    </div>
+    <p id="rangeError" style="color:#dc2626;font-size:14px;margin:-12px 0 14px;"></p>
+
+    <button class="btn" id="startBtn" style="width:100%;">スタート</button>
+  </div>
+
+  <!-- 出題画面 -->
+  <div id="quiz" class="hidden">
+    <div class="top-bar">
+      <button class="btn secondary" id="finishBtn" style="padding:6px 12px; font-size:14px;">終わる</button>
+    </div>
+    <div class="word" id="word"></div>
+    <div class="status hidden" id="status"></div>
+    <button class="btn reveal" id="revealBtn">答えを見る</button>
+    <div id="resultBox" class="result hidden"></div>
+    <div class="actions hidden" id="actions">
+      <button class="btn secondary" id="finishBtn2">終わる</button>
+      <button class="btn" id="nextBtn">次へ</button>
+    </div>
+  </div>
+
+  <!-- 終了画面 -->
+  <div id="end" class="hidden end">
+    <h2>お疲れさまでした！</h2>
+    <p id="summary"></p>
+    <button class="btn" id="restartBtn">スタート画面に戻る</button>
+  </div>
+
+  <p class="note">
+    ※ 単語・発音記号・例文は辞書API（dictionaryapi.dev）、日本語訳は機械翻訳（MyMemory）から取得しています。機械翻訳のため、誤訳や不自然な訳があり得ます。<br>
+    ※ 出題範囲は英語の語彙頻度順位による目安です（中学：1〜1500位、高校１年：1501〜3000位、高校２年：3001〜5000位、高校３年：5001〜8000位）。実際の学年別の語彙とは一致しません。<br>
+    ※ 頻度（★）は英語の一般的な使用頻度で、大学入試での出題頻度ではありません。
+  </p>
+</div>
+
+<script>
+// JavaScriptのエラーを画面上に表示する（原因特定用）
+window.addEventListener("error", function (e) {
+  var d = document.createElement("div");
+  d.style.cssText = "background:#fee2e2;color:#991b1b;padding:10px;font-size:13px;margin-top:12px;border-radius:8px;word-break:break-all;";
+  d.textContent = "エラー: " + e.message;
+  var card = document.querySelector(".card");
+  if (card) card.insertBefore(d, card.firstChild);
+});
+
+// ===== 設定 =====
+// 英単語の頻度順リスト（1行1語、頻度の高い順）
+const FREQ_URL = "https://raw.githubusercontent.com/first20hours/google-10000-english/master/google-10000-english-usa-no-swears.txt";
+// 辞書API（発音・品詞・英語の語義・例文）
+const DICT_URL = w => `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w)}`;
+// 機械翻訳API（英→日）
+const MT_URL = text => `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|ja`;
+
+// 出題範囲：英語の頻度順位の範囲 [下限, 上限]
+const RANK_BANDS = { "1": [1, 1500], "2": [1501, 3000], "3": [3001, 5000], "4": [5001, 8000] };
+// 品詞の表示
+const POS_MAP = {
+  noun: "名詞", verb: "動詞", adjective: "形容詞", adverb: "副詞",
+  preposition: "前置詞", conjunction: "接続詞", pronoun: "代名詞", interjection: "間投詞"
+};
+
+// ===== 状態 =====
+const $ = id => document.getElementById(id);
+let FREQ = null;          // 頻度順の単語リスト
+let queue = [];           // まだ取得していない候補 {w, rank}
+let pool = [];            // 取得済みの出題可能な単語
+let fillPromise = null;   // 取得処理中のPromise
+let current = null;
+let answered = false;
+let count = 0;
+let mode = "en2ja";
+
+// ===== ユーティリティ =====
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function stars(rank) {
+  const n = rank <= 500 ? 5 : rank <= 1500 ? 4 : rank <= 3000 ? 3 : rank <= 5000 ? 2 : 1;
+  return "★".repeat(n) + "☆".repeat(5 - n);
+}
+
+function setStatus(msg) {
+  $("status").textContent = msg;
+  $("status").classList.toggle("hidden", !msg);
+}
+
+// ===== データ取得 =====
+async function loadFreq() {
+  if (FREQ) return FREQ;
+  const res = await fetch(FREQ_URL);
+  if (!res.ok) throw new Error("頻度リストの取得に失敗");
+  const text = await res.text();
+  FREQ = text.split(/\r?\n/).map(s => s.trim().toLowerCase()).filter(Boolean);
+  return FREQ;
+}
+
+async function fetchJson(url) {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (e) {
+    return null;
+  }
+}
+
+async function translateJa(text) {
+  const j = await fetchJson(MT_URL(text));
+  if (!j || String(j.responseStatus) !== "200") return "";
+  const t = j.responseData && j.responseData.translatedText;
+  return t ? t.trim() : "";
+}
+
+// 動詞の訳が「〜すること」「〜ること」（名詞形）になっている場合は、「〜する」「〜る」の形に直す
+function fixVerb(t, pos) {
+  return pos === "動詞" ? t.replace(/ること$/, "る") : t;
+}
+
+// 1語分の情報を取得。出題に不向きなら null
+async function buildWord(c) {
+  const entries = await fetchJson(DICT_URL(c.w));
+  if (!Array.isArray(entries) || !entries[0]) return null;
+  const e = entries[0];
+
+  const meaning = (e.meanings || []).find(m => POS_MAP[m.partOfSpeech]);
+  if (!meaning) return null;
+
+  const defs = (meaning.definitions || []).slice(0, 3).map(d => ({ def: d.definition, ex: d.example || "" }));
+  if (!defs.length) return null;
+
+  // 発音記号は API の表記（/…/）から前後のスラッシュを外し、[ ] で囲む
+  const rawPron = e.phonetic || (e.phonetics || []).map(p => p.text).find(Boolean) || "";
+  const cleanPron = rawPron.replace(/^\/+|\/+$/g, "").trim();
+  const pron = cleanPron ? `[${cleanPron}]` : "";
+
+  // 日本語の意味：単語そのものの訳 + 各語義の訳（重複を除き最大3つ併記）
+  const jaList = [];
+  const mainJa = await translateJa(c.w);
+  if (mainJa && mainJa.toLowerCase() !== c.w) jaList.push(mainJa);
+  for (const d of defs) {
+    if (jaList.length >= 3) break;
+    const t = await translateJa(d.def);
+    if (t && t.toLowerCase() !== c.w && !jaList.includes(t)) jaList.push(t);
+  }
+  const mainPos = POS_MAP[meaning.partOfSpeech];
+  for (let i = 0; i < jaList.length; i++) jaList[i] = fixVerb(jaList[i], mainPos);
+  if (!jaList.length) return null;
+
+  // 使用例とその和訳（例文のある語義がない単語は出題しない）
+  const exSrc = (defs.find(d => d.ex) || {}).ex || "";
+  if (!exSrc) return null;
+  const exJa = await translateJa(exSrc);
+
+  // 他の品詞の用法（主たる品詞と異なるもの、最大2つ）
+  const others = [];
+  const seenPos = new Set([POS_MAP[meaning.partOfSpeech]]);
+  for (const m of (e.meanings || [])) {
+    if (others.length >= 2) break;
+    const p = POS_MAP[m.partOfSpeech];
+    if (!p || seenPos.has(p) || !m.definitions || !m.definitions[0]) continue;
+    seenPos.add(p);
+    const t = await translateJa(m.definitions[0].definition);
+    if (t) others.push({ pos: p, ja: fixVerb(t, p) });
+  }
+
+  return { w: c.w, pos: POS_MAP[meaning.partOfSpeech], jaList, ja: jaList[0], pron, exSrc, exJa, rank: c.rank, others };
+}
+
+// 候補を6語ずつ取得してプールに追加
+async function loadBatch() {
+  const batch = queue.splice(0, 3);
+  const results = await Promise.all(batch.map(c => buildWord(c).catch(() => null)));
+  for (const r of results) if (r) pool.push(r);
+}
+
+// プールがtarget語になるまで取得（取得処理は同時に1つだけ走る）
+async function fill(target) {
+  while (pool.length < target && queue.length) {
+    if (!fillPromise) {
+      fillPromise = loadBatch().finally(() => { fillPromise = null; });
+    }
+    await fillPromise;
+  }
+}
+
+// ===== 出題 =====
+async function nextQuestion() {
+  answered = false;
+  $("resultBox").classList.add("hidden");
+  $("resultBox").innerHTML = "";
+  $("actions").classList.add("hidden");
+
+  if (!pool.length) {
+    $("word").textContent = "";
+    $("revealBtn").classList.add("hidden");
+    setStatus("インターネットから単語を収集しています…（初回は少し時間がかかります）");
+    await fill(1);
+  }
+
+  if (!pool.length) {
+    $("revealBtn").classList.add("hidden");
+    setStatus("単語を取得できませんでした。インターネット接続を確認するか、スタート画面に戻ってやり直してください。");
+    return;
+  }
+
+  current = pool.shift();
+  count++;
+  setStatus("");
+  $("word").textContent = mode === "en2ja" ? current.w : current.ja;
+  $("revealBtn").classList.remove("hidden");
+
+  // 次の問題に備えて裏で補充
+  if (pool.length < 4) fill(8);
+}
+
+async function startQuiz() {
+  mode = document.querySelector('input[name="mode"]:checked').value;
+  const ranges = [...document.querySelectorAll('input[name="range"]:checked')].map(i => i.value);
+  if (!ranges.length) {
+    $("rangeError").textContent = "出題範囲を1つ以上選んでください。";
+    return;
+  }
+  $("rangeError").textContent = "";
+  const bands = ranges.map(r => RANK_BANDS[r]);
+  const inBand = rank => bands.some(([lo, hi]) => rank >= lo && rank <= hi);
+
+  $("start").classList.add("hidden");
+  $("end").classList.add("hidden");
+  $("quiz").classList.remove("hidden");
+  $("word").textContent = "";
+  $("revealBtn").classList.add("hidden");
+  setStatus("インターネットから単語リストを取得しています…");
+
+  pool = [];
+  count = 0;
+  current = null;
+  fillPromise = null;
+
+  try {
+    const freq = await loadFreq();
+    queue = shuffle(
+      freq
+        .map((w, i) => ({ w, rank: i + 1 }))
+        .filter(c => inBand(c.rank) && /^[a-z]{2,}$/.test(c.w))
+    );
+  } catch (e) {
+    setStatus("単語リストを取得できませんでした。インターネット接続を確認してください。");
+    return;
+  }
+
+  await nextQuestion();
+}
+
+function reveal() {
+  if (answered || !current) return;
+  answered = true;
+  const w = current;
+  const box = $("resultBox");
+
+  // 複数の意味がある場合は番号付きで併記
+  const meaningHtml = w.jaList.length > 1
+    ? `<ol>${w.jaList.map(m => `<li>${esc(m)}</li>`).join("")}</ol>`
+    : `<p>${esc(w.jaList[0])}</p>`;
+
+  box.innerHTML = `
+    <p><strong>${esc(w.w)}</strong> <span class="pron">${esc(w.pron)}</span></p>
+    <p><span class="pos">${esc(w.pos)}</span></p>
+    ${meaningHtml}
+    ${w.others.length ? `<p class="label">他の品詞の用法</p>` + w.others.map(o => `<p><span class="pos">${esc(o.pos)}</span>${esc(o.ja)}</p>`).join("") : ""}
+    <p class="label">使用例</p>
+    <p class="ex">${esc(w.exSrc)}</p>
+    ${w.exJa ? `<p>（${esc(w.exJa)}）</p>` : ""}
+    <p><span class="freq">一般的な使用頻度：${stars(w.rank)}（英語の頻度順位 ${w.rank}位）</span></p>`;
+
+  box.classList.remove("hidden");
+  $("revealBtn").classList.add("hidden");
+  $("actions").classList.remove("hidden");
+}
+
+function finish() {
+  $("quiz").classList.add("hidden");
+  $("end").classList.remove("hidden");
+  $("summary").textContent = `今回の出題数：${count} 問`;
+}
+
+$("diag").classList.add("hidden");
+$("startBtn").onclick = startQuiz;
+$("revealBtn").onclick = reveal;
+$("nextBtn").onclick = nextQuestion;
+$("finishBtn").onclick = finish;
+$("finishBtn2").onclick = finish;
+$("restartBtn").onclick = () => {
+  $("end").classList.add("hidden");
+  $("start").classList.remove("hidden");
+};
+</script>
+</body>
+</html>
