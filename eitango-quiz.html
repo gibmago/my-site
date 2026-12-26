@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>英単語クイズ【大学入試によく出る単語】</title>
+<title>英単語クイズ【大学入試によく出る単語！】</title>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -52,6 +52,7 @@
   .actions { margin-top: 18px; display: flex; justify-content: space-between; gap: 10px; }
   .end { text-align: center; padding: 20px 0; }
   .end p { font-size: 18px; margin: 10px 0 24px; }
+  .result .en { color:#374151; }
   .note { font-size: 12px; color: #9ca3af; margin-top: 24px; text-align: center; line-height: 1.6; }
 </style>
 </head>
@@ -66,7 +67,7 @@
   <!-- スタート画面 -->
   <div id="start">
     <h1>英単語クイズ【大学入試によく出る単語】</h1>
-    <p class="sub">インターネットから単語を収集し、ランダムに出題します。「終わる」ボタンを押すまで続きます。</p>
+    <p class="sub">学年ごとの単語からランダムに出題します。「終わる」ボタンを押すまで続きます。</p>
 
     <p class="label-title">出題形式を選んでください</p>
     <div class="opt-group two">
@@ -109,7 +110,7 @@
   </div>
 
   <p class="note">
-    ※ 単語・発音記号・例文は辞書API（dictionaryapi.dev）、日本語訳は機械翻訳（Google翻訳／MyMemory）から取得しています。機械翻訳のため、誤訳や不自然な訳があり得ます。<br>
+    ※ 英単語・発音記号・英語の定義・例文は辞書API（dictionaryapi.dev）から事前に取得し、words.json に保存しています。日本語訳は、答えを表示するときなどにGoogle翻訳で取得します。機械翻訳のため、誤訳や不自然な訳があり得ます。<br>
     ※ 出題候補は、学年ごとに入試で出やすい語を約200語ずつ選んだ目安です。一部は公開されている共通テスト・センター試験の出題回数集計（bitflap.app）を参考にしていますが、学年別の正式な出題データではありません。<br>
     ※ 頻度（★）は英語の一般的な使用頻度で、大学入試での出題頻度ではありません。
   </p>
@@ -126,87 +127,25 @@ window.addEventListener("error", function (e) {
 });
 
 // ===== 設定 =====
-// 英単語の頻度順リスト（1行1語、頻度の高い順）
-const FREQ_URL = "https://raw.githubusercontent.com/first20hours/google-10000-english/master/google-10000-english-usa-no-swears.txt";
-// 辞書API（発音・品詞・英語の語義・例文）
-const DICT_URL = w => `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w)}`;
-// 機械翻訳API（英→日）
+// 英語データ（定義・例文・発音・品詞）。同じフォルダの words.json から読む
+const DATA_URL = "words.json";
+// 日本語訳は Google翻訳の公開窓口で、必要なときだけ取得する
 const GT_URL = text => `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ja&dt=t&q=${encodeURIComponent(text)}`;
 const MT_URL = text => `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|ja`;
 
-// 出題候補：大学入試頻出語（目安として選定した200語。実際の入試出題データに基づくものではありません）
-// A: 共通テスト・センター試験の出題回数集計（bitflap.app掲載の頻出単語ランキング、2025年まで）で上位の語
-const EXAM_WORDS = [
-  "club","university","experience","route","event","item","option","base","member","presentation",
-  "researcher","painting","area","product","activity","animal","creature","friendship","castle","planet",
-  "professor","exploration","performance","band","contest","cultural","passage","pet","result","singer",
-  "technology","author","participant","article","figure","seem","appear","challenge","happen","human",
-  "scientist","electronic","fee","skill","variety","advice","comment","develop","especially","exchange",
-  "include","pattern","reason","century","communication","consumer","course","environment","group","importance",
-  "matter","mention","period","provide","therefore","value","access","chance","effect","influence",
-  "knowledge","melody","rate","recently","scientific","survive","volunteer","audience","consider","court",
-  "device","location","participate","policy","recycle","tend","adolescent","artist","behavior","benefit"
-];
-// B: 上記に加え、大学入試の英単語集で定番とされる語（目安として選定、偶数番目のみ採用）
-const OLD_WORDS = [
-  "abandon","absorb","abstract","accomplish","accurate","acquire","adapt","adequate","adjust","admit",
-  "adopt","affect","alter","ambiguous","analyze","anticipate","apparent","appreciate","approach","appropriate",
-  "arise","assess","assign","assume","attitude","attribute","authority","available","aware","beneficial",
-  "bias","boundary","capacity","category","challenge","circumstance","cite","clarify","commit","community",
-  "compensate","complex","comprehend","concentrate","concept","conclude","conduct","confirm","conflict","consequence",
-  "considerable","consist","constant","construct","context","contradict","contrast","contribute","controversy","convey",
-  "convince","crucial","cultural","decline","define","deliberate","demonstrate","deny","depend","deprive",
-  "derive","despite","detect","determine","devote","display","distinguish","distribute","diverse","domestic",
-  "doubt","eliminate","emerge","enable","enhance","ensure","environment","essential","establish","estimate",
-  "evaluate","eventually","evidence","exceed","exclude","exhibit","expand","expose","extend","facilitate",
-  "factor","feature","flexible","fluctuate","fundamental","generate","genuine","gradual","guarantee","hesitate",
-  "hypothesis","identify","illustrate","impact","implement","imply","impose","indicate","individual","inevitable",
-  "inherent","initial","insight","inspect","instance","institution","integrate","intend","interpret","investigate",
-  "involve","issue","justify","maintain","modify","monitor","motivate","negotiate","notion","obtain",
-  "obvious","occupy","occur","outcome","overcome","overlook","participate","perceive","persist","perspective",
-  "phenomenon","policy","potential","predict","prefer","previous","primary","principle","proceed","promote",
-  "prospect","pursue","react","reduce","regard","reject","relevant","reluctant","rely","remain",
-  "represent","require","resolve","resource","respond","reveal","significant","similar","sophisticated","source",
-  "specific","stable","stimulate","strategy","substantial","sufficient","suggest","survive","sustain","theory",
-  "transform","trend","ultimate","undergo","universal","utilize","valid","vital","vulnerable","widespread"
-];
-// 学年別の出題候補（各約200語）。入試で出やすい語を目安として学年ごとに選定。EXAM_WORDSは高1・高2に振り分け
-const G1 = "abroad accident act add advice afraid agree airport allow almost alone already among angry animal answer appear area arrive art attack bake band beach beautiful become believe belong beside between bicycle bird borrow bottom break bridge bring build business busy button calm camera careful carry catch center change cheap check choose church clean clear climb close club collect college comfortable compare contest cook copy correct count country course cross culture customer dance danger dark deep delicious describe design destroy develop dictionary difference difficult dinner discover discuss dish drive during earth easy education electric enjoy enough enter environment event exam example excited exercise experience explain famous farm fast festival finally fire fish forest forget foreign future garden gift glad guess guide happen health heavy history hobby holiday hospital hungry hurry idea important interesting introduce invite island join journey kind language large laugh learn leave lesson library life lift local lonely lucky machine magazine member message mind miss museum music nature neighbor notice ocean offer office opinion pass perform pet picture plan planet polite popular prepare problem quiet receive remember repeat rich safe save share shy sick".split(" ");
-const G2 = "ability absent accept achieve active actually addition admire adult advantage adventure affect agency aim alive amount ancient announce anxious apologize appeal apply argue arrange article aware balance battle behavior benefit blame border brain brave breathe brief bright broad budget cancel capital career cause ceremony challenge charge cheer climate combine comment communicate community compete complain complete concern condition confident connect consider contain continue control convenient cooperate court crowd curious custom damage deal debate decide decrease defend degree deliver demand depend desire detail device direct disappear disaster distance divide double dream economy effect effort emotion employ encourage energy engage entire equal escape especially evidence exchange expect expert express fee figure influence include item knowledge location matter mention option participant pattern performance presentation product provide reason recently researcher result route skill technology variety value volunteer".split(" ");
-const G3 = "absorb abstract accompany accurate acquire adapt adequate adjust admit adopt advocate agriculture alter alternative ambition analyze anticipate apparent appreciate approach appropriate approximately aspect assemble assess assign assist associate assume atmosphere attach attitude attract attribute authority available bargain barrier bias biological boundary capacity category cease chemical circumstance cite civil colleague commit commerce compensate competent complex component comprehend concentrate concept conclude conduct confirm conflict conscious consequence conservation considerable consist constant construct consume contemporary context contradict contrast contribute controversy convey convince cope crisis criticize crucial cultivate debt decline dedicate define deliberate democracy demonstrate deny deprive derive despite detect determine devote diminish discipline discourage display dispute distinguish distribute diverse domestic dominate doubt drastic dramatic eliminate emerge emphasis enable enhance enormous ensure essential establish estimate ethnic evaluate eventually exceed exclude exhibit expand expose extend external adolescent audience consumer creature exploration friendship passage popularity recycle scientific survive tend".split(" ");
-const G4 = "abolish abundant accumulate adhere affluent allocate ambiguous amend analogy anonymous apparatus arbitrary articulate ascribe aspire assert autonomy bureaucracy coherent coincide collaborate compel compile comply comprehensive compromise conceive concurrent confine conform consensus constitute constrain contemplate contend controversial converge correlate credible criterion cumulative curb dilemma discard discriminate disrupt diversity dwell elaborate eloquent embrace empirical endeavor endorse enforce entail envision equivalent erode evoke exploit explicit facilitate fluctuate formulate foster fundamental generate hierarchy hinder hypothesis illustrate implement implication implicit impose inevitable infer inherent inhibit initiate innovation insight integrate intervene intrinsic invoke irrational legitimate manipulate mediate migrate mitigate notion obsolete ongoing paradigm perceive persist phenomenon plausible predominant presume prevail prohibit propose prospect provoke pursue refute reinforce reluctant render resemble restrain retain reveal scrutiny sophisticated speculate stimulate subsequent subtle sustain tackle tangible transcend undermine undergo utilize vague versatile viable vulnerable whereas widespread withdraw".split(" ");
-const GRADE_WORDS = (() => {
-  const seen = new Set(), out = {};
-  [["1", G1], ["2", G2], ["3", G3], ["4", G4]].forEach(([k, arr]) => {
-    out[k] = arr.filter(w => w && !seen.has(w) && seen.add(w));
-  });
-  return out;
-})();
-
-// 出題範囲：英語の頻度順位の範囲 [下限, 上限]（頻度リストにない語は「上位外」として高校3年扱い）
-const RANK_BANDS = { "1": [1, 1500], "2": [1501, 3000], "3": [3001, 5000], "4": [5001, Infinity] };
-// 品詞の表示
-const POS_MAP = {
-  noun: "名詞", verb: "動詞", adjective: "形容詞", adverb: "副詞",
-  preposition: "前置詞", conjunction: "接続詞", pronoun: "代名詞", interjection: "間投詞"
-};
-
 // ===== 状態 =====
 const $ = id => document.getElementById(id);
-let FREQ = null;          // 頻度順の単語リスト
-let queue = [];           // まだ取得していない候補 {w, rank}
-let pool = [];            // 取得済みの出題可能な単語
-let fillPromise = null;   // 取得処理中のPromise
+let DATA = null;
+let pool = [];
 let current = null;
 let answered = false;
 let count = 0;
 let mode = "en2ja";
+const TR_CACHE = new Map();
 
-// ===== ユーティリティ =====
 function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
-
 function shuffle(arr) {
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) {
@@ -215,153 +154,45 @@ function shuffle(arr) {
   }
   return a;
 }
-
-function stars(rank) {
-  const n = rank <= 500 ? 5 : rank <= 1500 ? 4 : rank <= 3000 ? 3 : rank <= 5000 ? 2 : 1;
-  return "★".repeat(n) + "☆".repeat(5 - n);
-}
-
 function setStatus(msg) {
   $("status").textContent = msg;
   $("status").classList.toggle("hidden", !msg);
 }
-
-// ===== データ取得 =====
-// 頻度リストは★表示にだけ使う。出題開始は待たず、裏で取得する（失敗しても出題に影響しない）
-const RANK = new Map();
-async function loadFreq() {
-  try {
-    const c = new AbortController();
-    const t = setTimeout(() => c.abort(), 8000);
-    const res = await fetch(FREQ_URL, { signal: c.signal });
-    clearTimeout(t);
-    if (!res.ok) return;
-    const text = await res.text();
-    text.split(/\r?\n/).forEach((s, i) => { s = s.trim().toLowerCase(); if (s && !RANK.has(s)) RANK.set(s, i + 1); });
-  } catch (e) { /* 無視 */ }
-}
-
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-// 辞書APIは短時間の連続アクセスで 429 になるため、全リクエストを1本の列に並べて間隔を空ける
-let dictChain = Promise.resolve();
-function dictFetch(url) {
-  const p = dictChain.then(async () => {
-    const res = await fetchJson(url, 4, true);
-    await sleep(350);
-    return res;
-  });
-  dictChain = p.catch(() => {});
-  return p;
-}
-
-async function fetchJson(url, tries = 2, backoff429 = false) {
-  for (let i = 0; i < tries; i++) {
-    try {
-      const c = new AbortController();
-      const t = setTimeout(() => c.abort(), 7000);
-      const r = await fetch(url, { signal: c.signal });
-      clearTimeout(t);
-      if (r.status === 404) return null;
-      if (r.ok) return await r.json();
-      if (r.status === 429 && backoff429) await sleep(1500 * (i + 1));
-    } catch (e) { /* 再試行 */ }
-  }
-  return null;
-}
-
-const MT_CACHE = new Map();
-async function translateJa(text) {
-  if (MT_CACHE.has(text)) return MT_CACHE.get(text);
-  let out = "";
-  // 1) Google翻訳の公開エンドポイント
-  const g = await fetchJson(GT_URL(text));
-  if (Array.isArray(g) && Array.isArray(g[0])) {
-    out = g[0].map(s => (s && s[0]) || "").join("").trim();
-  }
-  // 2) 失敗時は MyMemory（無料枠超過時は 429 で空になる）
-  if (!out) {
-    const j = await fetchJson(MT_URL(text));
-    if (j && String(j.responseStatus) === "200" && j.responseData && j.responseData.translatedText) {
-      out = j.responseData.translatedText.trim();
-    }
-  }
-  if (out) MT_CACHE.set(text, out);
-  return out;
-}
-
-// 動詞の訳が「〜すること」「〜ること」（名詞形）になっている場合は、「〜する」「〜る」の形に直す
 function fixVerb(t, pos) {
   return pos === "動詞" ? t.replace(/ること$/, "る") : t;
 }
 
-// 1語分の情報を取得。出題に不向きなら null
-async function buildWord(c) {
-  const entries = await dictFetch(DICT_URL(c.w));
-  if (!Array.isArray(entries) || !entries[0]) return null;
-  const e = entries[0];
-
-  const meaning = (e.meanings || []).find(m => POS_MAP[m.partOfSpeech]);
-  if (!meaning) return null;
-
-  const defs = (meaning.definitions || []).slice(0, 3).map(d => ({ def: d.definition, ex: d.example || "" }));
-  if (!defs.length) return null;
-
-  // 発音記号は API の表記（/…/）から前後のスラッシュを外し、[ ] で囲む
-  const rawPron = e.phonetic || (e.phonetics || []).map(p => p.text).find(Boolean) || "";
-  const cleanPron = rawPron.replace(/^\/+|\/+$/g, "").trim();
-  const pron = cleanPron ? `[${cleanPron}]` : "";
-
-  // 日本語の意味：単語そのものの訳 + 各語義の訳（重複を除き最大3つ併記）
-  const jaList = [];
-  const exSrc = (defs.find(d => d.ex) || {}).ex || "";
-  if (!exSrc) return null;
-  // 翻訳は並列で一括取得（高速化）
-  const otherMeanings = [];
-  const seenP = new Set([POS_MAP[meaning.partOfSpeech]]);
-  for (const m of (e.meanings || [])) {
-    if (otherMeanings.length >= 2) break;
-    const p = POS_MAP[m.partOfSpeech];
-    if (!p || seenP.has(p) || !m.definitions || !m.definitions[0]) continue;
-    seenP.add(p);
-    otherMeanings.push({ pos: p, def: m.definitions[0].definition });
-  }
-  const [mainJa, defJas, exJa, otherJas] = await Promise.all([
-    translateJa(c.w),
-    Promise.all(defs.map(d => translateJa(d.def))),
-    translateJa(exSrc),
-    Promise.all(otherMeanings.map(o => translateJa(o.def)))
-  ]);
-  if (mainJa && mainJa.toLowerCase() !== c.w) jaList.push(mainJa);
-  for (const t of defJas) {
-    if (jaList.length >= 3) break;
-    if (t && t.toLowerCase() !== c.w && !jaList.includes(t)) jaList.push(t);
-  }
-  const mainPos = POS_MAP[meaning.partOfSpeech];
-  for (let i = 0; i < jaList.length; i++) jaList[i] = fixVerb(jaList[i], mainPos);
-  if (!jaList.length) return null;
-
-  // 他の品詞の用法
-  const others = [];
-  otherMeanings.forEach((o, i) => { if (otherJas[i]) others.push({ pos: o.pos, ja: fixVerb(otherJas[i], o.pos) }); });
-
-  return { w: c.w, pos: POS_MAP[meaning.partOfSpeech], jaList, ja: jaList[0], pron, exSrc, exJa, others };
+async function loadData() {
+  if (DATA) return DATA;
+  const res = await fetch(DATA_URL, { cache: "no-cache" });
+  if (!res.ok) throw new Error("words.json の取得に失敗（" + res.status + "）");
+  DATA = await res.json();
+  return DATA;
 }
 
-// 候補を6語ずつ取得してプールに追加
-async function loadBatch() {
-  const batch = queue.splice(0, 4);
-  const results = await Promise.all(batch.map(c => buildWord(c).catch(() => null)));
-  for (const r of results) if (r) pool.push(r);
-}
-
-// プールがtarget語になるまで取得（取得処理は同時に1つだけ走る）
-async function fill(target) {
-  while (pool.length < target && queue.length) {
-    if (!fillPromise) {
-      fillPromise = loadBatch().finally(() => { fillPromise = null; });
+// 英語→日本語の翻訳。失敗時は空文字（英語だけで表示する）
+async function translateJa(text) {
+  if (!text) return "";
+  if (TR_CACHE.has(text)) return TR_CACHE.get(text);
+  let out = "";
+  try {
+    const r = await fetch(GT_URL(text));
+    if (r.ok) {
+      const g = await r.json();
+      if (Array.isArray(g) && Array.isArray(g[0])) out = g[0].map(s => (s && s[0]) || "").join("").trim();
     }
-    await fillPromise;
+  } catch (e) { /* 次へ */ }
+  if (!out) {
+    try {
+      const r = await fetch(MT_URL(text));
+      if (r.ok) {
+        const j = await r.json();
+        if (String(j.responseStatus) === "200" && j.responseData) out = (j.responseData.translatedText || "").trim();
+      }
+    } catch (e) { /* 失敗 */ }
   }
+  if (out) TR_CACHE.set(text, out);
+  return out;
 }
 
 // ===== 出題 =====
@@ -372,26 +203,25 @@ async function nextQuestion() {
   $("actions").classList.add("hidden");
 
   if (!pool.length) {
-    $("word").textContent = "";
-    $("revealBtn").classList.add("hidden");
-    setStatus("インターネットから単語を収集しています…（初回は少し時間がかかります）");
-    await fill(1);
+    pool = shuffle(pool.all);
+    pool.all = pool.slice();
   }
-
-  if (!pool.length) {
-    $("revealBtn").classList.add("hidden");
-    setStatus("単語を取得できませんでした。インターネット接続を確認するか、スタート画面に戻ってやり直してください。");
-    return;
-  }
-
   current = pool.shift();
   count++;
   setStatus("");
-  $("word").textContent = mode === "en2ja" ? current.w : current.ja;
   $("revealBtn").classList.remove("hidden");
 
-  // 次の問題に備えて裏で補充
-  if (pool.length < 4) fill(8);
+  if (mode === "en2ja") {
+    $("word").textContent = current.w;
+  } else {
+    // 日→英：英単語を日本語にして表示（翻訳中は表示を出す）
+    $("word").textContent = "…";
+    $("revealBtn").classList.add("hidden");
+    const ja = await translateJa(current.w);
+    if (current !== pool.current) { /* 途中で変わっても問題なし */ }
+    $("word").textContent = ja || current.w;
+    $("revealBtn").classList.remove("hidden");
+  }
 }
 
 async function startQuiz() {
@@ -402,53 +232,66 @@ async function startQuiz() {
     return;
   }
   $("rangeError").textContent = "";
-  const bands = ranges.map(r => RANK_BANDS[r]);
-  const inBand = rank => bands.some(([lo, hi]) => rank >= lo && rank <= hi);
 
   $("start").classList.add("hidden");
   $("end").classList.add("hidden");
   $("quiz").classList.remove("hidden");
   $("word").textContent = "";
   $("revealBtn").classList.add("hidden");
-  setStatus("インターネットから単語リストを取得しています…");
+  setStatus("単語データを読み込んでいます…");
 
-  pool = [];
   count = 0;
   current = null;
-  fillPromise = null;
-
-  loadFreq(); // ★表示用。待たずに裏で取得
-  const cand = [];
-  ranges.forEach(r => GRADE_WORDS[r].forEach(w => cand.push({ w })));
-  queue = shuffle(cand);
-
+  try {
+    const data = await loadData();
+    const all = [];
+    ranges.forEach(r => (data.grades[r] || []).forEach(x => all.push(x)));
+    if (!all.length) throw new Error("該当する単語がありません");
+    pool = shuffle(all);
+    pool.all = all.slice();
+  } catch (e) {
+    setStatus("単語データ（words.json）を読み込めませんでした。eitango-quiz.html と同じ場所に words.json を置き、Webサーバー（GitHub Pagesなど）経由で開いてください。 [" + e.message + "]");
+    return;
+  }
   await nextQuestion();
 }
 
-function reveal() {
+// 答えを表示：英語の情報を出し、日本語訳は後から取得して差し込む
+async function reveal() {
   if (answered || !current) return;
   answered = true;
   const w = current;
   const box = $("resultBox");
 
-  // 複数の意味がある場合は番号付きで併記
-  const meaningHtml = w.jaList.length > 1
-    ? `<ol>${w.jaList.map(m => `<li>${esc(m)}</li>`).join("")}</ol>`
-    : `<p>${esc(w.jaList[0])}</p>`;
-
+  const defsHtml = `<ol>${w.defs.map(d => `<li class="en">${esc(d)}</li>`).join("")}</ol>`;
   box.innerHTML = `
     <p><strong>${esc(w.w)}</strong> <span class="pron">${esc(w.pron)}</span></p>
     <p><span class="pos">${esc(w.pos)}</span></p>
-    ${meaningHtml}
-    ${w.others.length ? `<p class="label">他の品詞の用法</p>` + w.others.map(o => `<p><span class="pos">${esc(o.pos)}</span>${esc(o.ja)}</p>`).join("") : ""}
+    <p class="label">意味（英語）</p>
+    ${defsHtml}
+    <p class="label">日本語訳（翻訳中…）</p>
+    <p id="jaArea">…</p>
+    ${w.others.length ? `<p class="label">他の品詞の用法</p>` + w.others.map(o => `<p><span class="pos">${esc(o.pos)}</span><span class="oth" data-pos="${esc(o.pos)}">${esc(o.def)}</span></p>`).join("") : ""}
     <p class="label">使用例</p>
     <p class="ex">${esc(w.exSrc)}</p>
-    ${w.exJa ? `<p>（${esc(w.exJa)}）</p>` : ""}
-    ${RANK.size ? `<p><span class="freq">一般的な使用頻度：${stars(RANK.get(w.w) || 99999)}（${RANK.get(w.w) ? "英語の頻度順位 " + RANK.get(w.w) + "位" : "頻度リスト上位外"}）</span></p>` : ""}`;
-
+    <p id="exJaArea"></p>`;
   box.classList.remove("hidden");
   $("revealBtn").classList.add("hidden");
   $("actions").classList.remove("hidden");
+
+  // 日本語訳を取得して差し込む（失敗しても英語の内容は表示されたまま）
+  const mainJa = await translateJa(w.w);
+  const defJas = await Promise.all(w.defs.slice(0, 3).map(d => translateJa(d)));
+  if (!answered || current !== w) return;
+  const list = [];
+  if (mainJa && mainJa.toLowerCase() !== w.w.toLowerCase()) list.push(mainJa);
+  for (const t of defJas) if (t && !list.includes(t)) list.push(t);
+  const fixed = list.map(t => fixVerb(t, w.pos));
+  $("jaArea").innerHTML = fixed.length
+    ? (fixed.length > 1 ? `<ol>${fixed.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : `<p>${esc(fixed[0])}</p>`)
+    : `<p class="label">（翻訳を取得できませんでした）</p>`;
+  const exJa = await translateJa(w.exSrc);
+  if (current === w && exJa) $("exJaArea").innerHTML = `<p>（${esc(exJa)}）</p>`;
 }
 
 function finish() {
