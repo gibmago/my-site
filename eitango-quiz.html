@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>英単語クイズ</title>
+<title>英単語クイズ【大学入試によく出る単語】</title>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -65,7 +65,7 @@
 
   <!-- スタート画面 -->
   <div id="start">
-    <h1>英単語クイズ</h1>
+    <h1>英単語クイズ【大学入試によく出る単語】</h1>
     <p class="sub">インターネットから単語を収集し、ランダムに出題します。「終わる」ボタンを押すまで続きます。</p>
 
     <p class="label-title">出題形式を選んでください</p>
@@ -110,7 +110,7 @@
 
   <p class="note">
     ※ 単語・発音記号・例文は辞書API（dictionaryapi.dev）、日本語訳は機械翻訳（MyMemory）から取得しています。機械翻訳のため、誤訳や不自然な訳があり得ます。<br>
-    ※ 出題範囲は英語の語彙頻度順位による目安です（中学：1〜1500位、高校１年：1501〜3000位、高校２年：3001〜5000位、高校３年：5001〜8000位）。実際の学年別の語彙とは一致しません。<br>
+    ※ 出題候補は、学年ごとに入試で出やすい語を約200語ずつ選んだ目安です。一部は公開されている共通テスト・センター試験の出題回数集計（bitflap.app）を参考にしていますが、学年別の正式な出題データではありません。<br>
     ※ 頻度（★）は英語の一般的な使用頻度で、大学入試での出題頻度ではありません。
   </p>
 </div>
@@ -133,8 +133,57 @@ const DICT_URL = w => `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeU
 // 機械翻訳API（英→日）
 const MT_URL = text => `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|ja`;
 
-// 出題範囲：英語の頻度順位の範囲 [下限, 上限]
-const RANK_BANDS = { "1": [1, 1500], "2": [1501, 3000], "3": [3001, 5000], "4": [5001, 8000] };
+// 出題候補：大学入試頻出語（目安として選定した200語。実際の入試出題データに基づくものではありません）
+// A: 共通テスト・センター試験の出題回数集計（bitflap.app掲載の頻出単語ランキング、2025年まで）で上位の語
+const EXAM_WORDS = [
+  "club","university","experience","route","event","item","option","base","member","presentation",
+  "researcher","painting","area","product","activity","animal","creature","friendship","castle","planet",
+  "professor","exploration","performance","band","contest","cultural","passage","pet","result","singer",
+  "technology","author","participant","article","figure","seem","appear","challenge","happen","human",
+  "scientist","electronic","fee","skill","variety","advice","comment","develop","especially","exchange",
+  "include","pattern","reason","century","communication","consumer","course","environment","group","importance",
+  "matter","mention","period","provide","therefore","value","access","chance","effect","influence",
+  "knowledge","melody","rate","recently","scientific","survive","volunteer","audience","consider","court",
+  "device","location","participate","policy","recycle","tend","adolescent","artist","behavior","benefit"
+];
+// B: 上記に加え、大学入試の英単語集で定番とされる語（目安として選定、偶数番目のみ採用）
+const OLD_WORDS = [
+  "abandon","absorb","abstract","accomplish","accurate","acquire","adapt","adequate","adjust","admit",
+  "adopt","affect","alter","ambiguous","analyze","anticipate","apparent","appreciate","approach","appropriate",
+  "arise","assess","assign","assume","attitude","attribute","authority","available","aware","beneficial",
+  "bias","boundary","capacity","category","challenge","circumstance","cite","clarify","commit","community",
+  "compensate","complex","comprehend","concentrate","concept","conclude","conduct","confirm","conflict","consequence",
+  "considerable","consist","constant","construct","context","contradict","contrast","contribute","controversy","convey",
+  "convince","crucial","cultural","decline","define","deliberate","demonstrate","deny","depend","deprive",
+  "derive","despite","detect","determine","devote","display","distinguish","distribute","diverse","domestic",
+  "doubt","eliminate","emerge","enable","enhance","ensure","environment","essential","establish","estimate",
+  "evaluate","eventually","evidence","exceed","exclude","exhibit","expand","expose","extend","facilitate",
+  "factor","feature","flexible","fluctuate","fundamental","generate","genuine","gradual","guarantee","hesitate",
+  "hypothesis","identify","illustrate","impact","implement","imply","impose","indicate","individual","inevitable",
+  "inherent","initial","insight","inspect","instance","institution","integrate","intend","interpret","investigate",
+  "involve","issue","justify","maintain","modify","monitor","motivate","negotiate","notion","obtain",
+  "obvious","occupy","occur","outcome","overcome","overlook","participate","perceive","persist","perspective",
+  "phenomenon","policy","potential","predict","prefer","previous","primary","principle","proceed","promote",
+  "prospect","pursue","react","reduce","regard","reject","relevant","reluctant","rely","remain",
+  "represent","require","resolve","resource","respond","reveal","significant","similar","sophisticated","source",
+  "specific","stable","stimulate","strategy","substantial","sufficient","suggest","survive","sustain","theory",
+  "transform","trend","ultimate","undergo","universal","utilize","valid","vital","vulnerable","widespread"
+];
+// 学年別の出題候補（各約200語）。入試で出やすい語を目安として学年ごとに選定。EXAM_WORDSは高1・高2に振り分け
+const G1 = "abroad accident act add advice afraid agree airport allow almost alone already among angry animal answer appear area arrive art attack bake band beach beautiful become believe belong beside between bicycle bird borrow bottom break bridge bring build business busy button calm camera careful carry catch center change cheap check choose church clean clear climb close club collect college comfortable compare contest cook copy correct count country course cross culture customer dance danger dark deep delicious describe design destroy develop dictionary difference difficult dinner discover discuss dish drive during earth easy education electric enjoy enough enter environment event exam example excited exercise experience explain famous farm fast festival finally fire fish forest forget foreign future garden gift glad guess guide happen health heavy history hobby holiday hospital hungry hurry idea important interesting introduce invite island join journey kind language large laugh learn leave lesson library life lift local lonely lucky machine magazine member message mind miss museum music nature neighbor notice ocean offer office opinion pass perform pet picture plan planet polite popular prepare problem quiet receive remember repeat rich safe save share shy sick".split(" ");
+const G2 = "ability absent accept achieve active actually addition admire adult advantage adventure affect agency aim alive amount ancient announce anxious apologize appeal apply argue arrange article aware balance battle behavior benefit blame border brain brave breathe brief bright broad budget cancel capital career cause ceremony challenge charge cheer climate combine comment communicate community compete complain complete concern condition confident connect consider contain continue control convenient cooperate court crowd curious custom damage deal debate decide decrease defend degree deliver demand depend desire detail device direct disappear disaster distance divide double dream economy effect effort emotion employ encourage energy engage entire equal escape especially evidence exchange expect expert express fee figure influence include item knowledge location matter mention option participant pattern performance presentation product provide reason recently researcher result route skill technology variety value volunteer".split(" ");
+const G3 = "absorb abstract accompany accurate acquire adapt adequate adjust admit adopt advocate agriculture alter alternative ambition analyze anticipate apparent appreciate approach appropriate approximately aspect assemble assess assign assist associate assume atmosphere attach attitude attract attribute authority available bargain barrier bias biological boundary capacity category cease chemical circumstance cite civil colleague commit commerce compensate competent complex component comprehend concentrate concept conclude conduct confirm conflict conscious consequence conservation considerable consist constant construct consume contemporary context contradict contrast contribute controversy convey convince cope crisis criticize crucial cultivate debt decline dedicate define deliberate democracy demonstrate deny deprive derive despite detect determine devote diminish discipline discourage display dispute distinguish distribute diverse domestic dominate doubt drastic dramatic eliminate emerge emphasis enable enhance enormous ensure essential establish estimate ethnic evaluate eventually exceed exclude exhibit expand expose extend external adolescent audience consumer creature exploration friendship passage popularity recycle scientific survive tend".split(" ");
+const G4 = "abolish abundant accumulate adhere affluent allocate ambiguous amend analogy anonymous apparatus arbitrary articulate ascribe aspire assert autonomy bureaucracy coherent coincide collaborate compel compile comply comprehensive compromise conceive concurrent confine conform consensus constitute constrain contemplate contend controversial converge correlate credible criterion cumulative curb dilemma discard discriminate disrupt diversity dwell elaborate eloquent embrace empirical endeavor endorse enforce entail envision equivalent erode evoke exploit explicit facilitate fluctuate formulate foster fundamental generate hierarchy hinder hypothesis illustrate implement implication implicit impose inevitable infer inherent inhibit initiate innovation insight integrate intervene intrinsic invoke irrational legitimate manipulate mediate migrate mitigate notion obsolete ongoing paradigm perceive persist phenomenon plausible predominant presume prevail prohibit propose prospect provoke pursue refute reinforce reluctant render resemble restrain retain reveal scrutiny sophisticated speculate stimulate subsequent subtle sustain tackle tangible transcend undermine undergo utilize vague versatile viable vulnerable whereas widespread withdraw".split(" ");
+const GRADE_WORDS = (() => {
+  const seen = new Set(), out = {};
+  [["1", G1], ["2", G2], ["3", G3], ["4", G4]].forEach(([k, arr]) => {
+    out[k] = arr.filter(w => w && !seen.has(w) && seen.add(w));
+  });
+  return out;
+})();
+
+// 出題範囲：英語の頻度順位の範囲 [下限, 上限]（頻度リストにない語は「上位外」として高校3年扱い）
+const RANK_BANDS = { "1": [1, 1500], "2": [1501, 3000], "3": [3001, 5000], "4": [5001, Infinity] };
 // 品詞の表示
 const POS_MAP = {
   noun: "名詞", verb: "動詞", adjective: "形容詞", adverb: "副詞",
@@ -330,11 +379,11 @@ async function startQuiz() {
 
   try {
     const freq = await loadFreq();
-    queue = shuffle(
-      freq
-        .map((w, i) => ({ w, rank: i + 1 }))
-        .filter(c => inBand(c.rank) && /^[a-z]{2,}$/.test(c.w))
-    );
+    const rankOf = new Map();
+    freq.forEach((w, i) => { if (!rankOf.has(w)) rankOf.set(w, i + 1); });
+    const cand = [];
+    ranges.forEach(r => GRADE_WORDS[r].forEach(w => cand.push({ w, rank: rankOf.get(w) || 99999 })));
+    queue = shuffle(cand);
   } catch (e) {
     setStatus("単語リストを取得できませんでした。インターネット接続を確認してください。");
     return;
@@ -362,7 +411,7 @@ function reveal() {
     <p class="label">使用例</p>
     <p class="ex">${esc(w.exSrc)}</p>
     ${w.exJa ? `<p>（${esc(w.exJa)}）</p>` : ""}
-    <p><span class="freq">一般的な使用頻度：${stars(w.rank)}（英語の頻度順位 ${w.rank}位）</span></p>`;
+    <p><span class="freq">一般的な使用頻度：${stars(w.rank)}（${w.rank >= 99999 ? "頻度リスト上位外" : "英語の頻度順位 " + w.rank + "位"}）</span></p>`;
 
   box.classList.remove("hidden");
   $("revealBtn").classList.add("hidden");
