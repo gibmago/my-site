@@ -241,7 +241,20 @@ async function loadFreq() {
   } catch (e) { /* 無視 */ }
 }
 
-async function fetchJson(url, tries = 2) {
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// 辞書APIは短時間の連続アクセスで 429 になるため、全リクエストを1本の列に並べて間隔を空ける
+let dictChain = Promise.resolve();
+function dictFetch(url) {
+  const p = dictChain.then(async () => {
+    const res = await fetchJson(url, 4, true);
+    await sleep(350);
+    return res;
+  });
+  dictChain = p.catch(() => {});
+  return p;
+}
+
+async function fetchJson(url, tries = 2, backoff429 = false) {
   for (let i = 0; i < tries; i++) {
     try {
       const c = new AbortController();
@@ -250,6 +263,7 @@ async function fetchJson(url, tries = 2) {
       clearTimeout(t);
       if (r.status === 404) return null;
       if (r.ok) return await r.json();
+      if (r.status === 429 && backoff429) await sleep(1500 * (i + 1));
     } catch (e) { /* 再試行 */ }
   }
   return null;
@@ -282,7 +296,7 @@ function fixVerb(t, pos) {
 
 // 1語分の情報を取得。出題に不向きなら null
 async function buildWord(c) {
-  const entries = await fetchJson(DICT_URL(c.w));
+  const entries = await dictFetch(DICT_URL(c.w));
   if (!Array.isArray(entries) || !entries[0]) return null;
   const e = entries[0];
 
@@ -433,4 +447,26 @@ function reveal() {
     ${RANK.size ? `<p><span class="freq">一般的な使用頻度：${stars(RANK.get(w.w) || 99999)}（${RANK.get(w.w) ? "英語の頻度順位 " + RANK.get(w.w) + "位" : "頻度リスト上位外"}）</span></p>` : ""}`;
 
   box.classList.remove("hidden");
-  $("revealBtn").classList.add("hidden
+  $("revealBtn").classList.add("hidden");
+  $("actions").classList.remove("hidden");
+}
+
+function finish() {
+  $("quiz").classList.add("hidden");
+  $("end").classList.remove("hidden");
+  $("summary").textContent = `今回の出題数：${count} 問`;
+}
+
+$("diag").classList.add("hidden");
+$("startBtn").onclick = startQuiz;
+$("revealBtn").onclick = reveal;
+$("nextBtn").onclick = nextQuestion;
+$("finishBtn").onclick = finish;
+$("finishBtn2").onclick = finish;
+$("restartBtn").onclick = () => {
+  $("end").classList.add("hidden");
+  $("start").classList.remove("hidden");
+};
+</script>
+</body>
+</html>
