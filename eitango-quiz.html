@@ -226,23 +226,32 @@ function setStatus(msg) {
 }
 
 // ===== データ取得 =====
+// 頻度リストは★表示にだけ使う。出題開始は待たず、裏で取得する（失敗しても出題に影響しない）
+const RANK = new Map();
 async function loadFreq() {
-  if (FREQ) return FREQ;
-  const res = await fetch(FREQ_URL);
-  if (!res.ok) throw new Error("頻度リストの取得に失敗");
-  const text = await res.text();
-  FREQ = text.split(/\r?\n/).map(s => s.trim().toLowerCase()).filter(Boolean);
-  return FREQ;
+  try {
+    const c = new AbortController();
+    const t = setTimeout(() => c.abort(), 8000);
+    const res = await fetch(FREQ_URL, { signal: c.signal });
+    clearTimeout(t);
+    if (!res.ok) return;
+    const text = await res.text();
+    text.split(/\r?\n/).forEach((s, i) => { s = s.trim().toLowerCase(); if (s && !RANK.has(s)) RANK.set(s, i + 1); });
+  } catch (e) { /* 無視 */ }
 }
 
-async function fetchJson(url) {
-  try {
-    const r = await fetch(url);
-    if (!r.ok) return null;
-    return await r.json();
-  } catch (e) {
-    return null;
+async function fetchJson(url, tries = 2) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const c = new AbortController();
+      const t = setTimeout(() => c.abort(), 7000);
+      const r = await fetch(url, { signal: c.signal });
+      clearTimeout(t);
+      if (r.status === 404) return null;
+      if (r.ok) return await r.json();
+    } catch (e) { /* 再試行 */ }
   }
+  return null;
 }
 
 async function translateJa(text) {
@@ -276,40 +285,43 @@ async function buildWord(c) {
 
   // 日本語の意味：単語そのものの訳 + 各語義の訳（重複を除き最大3つ併記）
   const jaList = [];
-  const mainJa = await translateJa(c.w);
+  const exSrc = (defs.find(d => d.ex) || {}).ex || "";
+  if (!exSrc) return null;
+  // 翻訳は並列で一括取得（高速化）
+  const otherMeanings = [];
+  const seenP = new Set([POS_MAP[meaning.partOfSpeech]]);
+  for (const m of (e.meanings || [])) {
+    if (otherMeanings.length >= 2) break;
+    const p = POS_MAP[m.partOfSpeech];
+    if (!p || seenP.has(p) || !m.definitions || !m.definitions[0]) continue;
+    seenP.add(p);
+    otherMeanings.push({ pos: p, def: m.definitions[0].definition });
+  }
+  const [mainJa, defJas, exJa, otherJas] = await Promise.all([
+    translateJa(c.w),
+    Promise.all(defs.map(d => translateJa(d.def))),
+    translateJa(exSrc),
+    Promise.all(otherMeanings.map(o => translateJa(o.def)))
+  ]);
   if (mainJa && mainJa.toLowerCase() !== c.w) jaList.push(mainJa);
-  for (const d of defs) {
+  for (const t of defJas) {
     if (jaList.length >= 3) break;
-    const t = await translateJa(d.def);
     if (t && t.toLowerCase() !== c.w && !jaList.includes(t)) jaList.push(t);
   }
   const mainPos = POS_MAP[meaning.partOfSpeech];
   for (let i = 0; i < jaList.length; i++) jaList[i] = fixVerb(jaList[i], mainPos);
   if (!jaList.length) return null;
 
-  // 使用例とその和訳（例文のある語義がない単語は出題しない）
-  const exSrc = (defs.find(d => d.ex) || {}).ex || "";
-  if (!exSrc) return null;
-  const exJa = await translateJa(exSrc);
-
-  // 他の品詞の用法（主たる品詞と異なるもの、最大2つ）
+  // 他の品詞の用法
   const others = [];
-  const seenPos = new Set([POS_MAP[meaning.partOfSpeech]]);
-  for (const m of (e.meanings || [])) {
-    if (others.length >= 2) break;
-    const p = POS_MAP[m.partOfSpeech];
-    if (!p || seenPos.has(p) || !m.definitions || !m.definitions[0]) continue;
-    seenPos.add(p);
-    const t = await translateJa(m.definitions[0].definition);
-    if (t) others.push({ pos: p, ja: fixVerb(t, p) });
-  }
+  otherMeanings.forEach((o, i) => { if (otherJas[i]) others.push({ pos: o.pos, ja: fixVerb(otherJas[i], o.pos) }); });
 
-  return { w: c.w, pos: POS_MAP[meaning.partOfSpeech], jaList, ja: jaList[0], pron, exSrc, exJa, rank: c.rank, others };
+  return { w: c.w, pos: POS_MAP[meaning.partOfSpeech], jaList, ja: jaList[0], pron, exSrc, exJa, others };
 }
 
 // 候補を6語ずつ取得してプールに追加
 async function loadBatch() {
-  const batch = queue.splice(0, 3);
+  const batch = queue.splice(0, 4);
   const results = await Promise.all(batch.map(c => buildWord(c).catch(() => null)));
   for (const r of results) if (r) pool.push(r);
 }
@@ -377,17 +389,10 @@ async function startQuiz() {
   current = null;
   fillPromise = null;
 
-  try {
-    const freq = await loadFreq();
-    const rankOf = new Map();
-    freq.forEach((w, i) => { if (!rankOf.has(w)) rankOf.set(w, i + 1); });
-    const cand = [];
-    ranges.forEach(r => GRADE_WORDS[r].forEach(w => cand.push({ w, rank: rankOf.get(w) || 99999 })));
-    queue = shuffle(cand);
-  } catch (e) {
-    setStatus("単語リストを取得できませんでした。インターネット接続を確認してください。");
-    return;
-  }
+  loadFreq(); // ★表示用。待たずに裏で取得
+  const cand = [];
+  ranges.forEach(r => GRADE_WORDS[r].forEach(w => cand.push({ w })));
+  queue = shuffle(cand);
 
   await nextQuestion();
 }
@@ -411,7 +416,7 @@ function reveal() {
     <p class="label">使用例</p>
     <p class="ex">${esc(w.exSrc)}</p>
     ${w.exJa ? `<p>（${esc(w.exJa)}）</p>` : ""}
-    <p><span class="freq">一般的な使用頻度：${stars(w.rank)}（${w.rank >= 99999 ? "頻度リスト上位外" : "英語の頻度順位 " + w.rank + "位"}）</span></p>`;
+    ${RANK.size ? `<p><span class="freq">一般的な使用頻度：${stars(RANK.get(w.w) || 99999)}（${RANK.get(w.w) ? "英語の頻度順位 " + RANK.get(w.w) + "位" : "頻度リスト上位外"}）</span></p>` : ""}`;
 
   box.classList.remove("hidden");
   $("revealBtn").classList.add("hidden");
