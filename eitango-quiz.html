@@ -109,7 +109,7 @@
   </div>
 
   <p class="note">
-    ※ 単語・発音記号・例文は辞書API（dictionaryapi.dev）、日本語訳は機械翻訳（MyMemory）から取得しています。機械翻訳のため、誤訳や不自然な訳があり得ます。<br>
+    ※ 単語・発音記号・例文は辞書API（dictionaryapi.dev）、日本語訳は機械翻訳（Google翻訳／MyMemory）から取得しています。機械翻訳のため、誤訳や不自然な訳があり得ます。<br>
     ※ 出題候補は、学年ごとに入試で出やすい語を約200語ずつ選んだ目安です。一部は公開されている共通テスト・センター試験の出題回数集計（bitflap.app）を参考にしていますが、学年別の正式な出題データではありません。<br>
     ※ 頻度（★）は英語の一般的な使用頻度で、大学入試での出題頻度ではありません。
   </p>
@@ -131,6 +131,7 @@ const FREQ_URL = "https://raw.githubusercontent.com/first20hours/google-10000-en
 // 辞書API（発音・品詞・英語の語義・例文）
 const DICT_URL = w => `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(w)}`;
 // 機械翻訳API（英→日）
+const GT_URL = text => `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ja&dt=t&q=${encodeURIComponent(text)}`;
 const MT_URL = text => `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|ja`;
 
 // 出題候補：大学入試頻出語（目安として選定した200語。実際の入試出題データに基づくものではありません）
@@ -254,11 +255,24 @@ async function fetchJson(url, tries = 2) {
   return null;
 }
 
+const MT_CACHE = new Map();
 async function translateJa(text) {
-  const j = await fetchJson(MT_URL(text));
-  if (!j || String(j.responseStatus) !== "200") return "";
-  const t = j.responseData && j.responseData.translatedText;
-  return t ? t.trim() : "";
+  if (MT_CACHE.has(text)) return MT_CACHE.get(text);
+  let out = "";
+  // 1) Google翻訳の公開エンドポイント
+  const g = await fetchJson(GT_URL(text));
+  if (Array.isArray(g) && Array.isArray(g[0])) {
+    out = g[0].map(s => (s && s[0]) || "").join("").trim();
+  }
+  // 2) 失敗時は MyMemory（無料枠超過時は 429 で空になる）
+  if (!out) {
+    const j = await fetchJson(MT_URL(text));
+    if (j && String(j.responseStatus) === "200" && j.responseData && j.responseData.translatedText) {
+      out = j.responseData.translatedText.trim();
+    }
+  }
+  if (out) MT_CACHE.set(text, out);
+  return out;
 }
 
 // 動詞の訳が「〜すること」「〜ること」（名詞形）になっている場合は、「〜する」「〜る」の形に直す
@@ -419,26 +433,4 @@ function reveal() {
     ${RANK.size ? `<p><span class="freq">一般的な使用頻度：${stars(RANK.get(w.w) || 99999)}（${RANK.get(w.w) ? "英語の頻度順位 " + RANK.get(w.w) + "位" : "頻度リスト上位外"}）</span></p>` : ""}`;
 
   box.classList.remove("hidden");
-  $("revealBtn").classList.add("hidden");
-  $("actions").classList.remove("hidden");
-}
-
-function finish() {
-  $("quiz").classList.add("hidden");
-  $("end").classList.remove("hidden");
-  $("summary").textContent = `今回の出題数：${count} 問`;
-}
-
-$("diag").classList.add("hidden");
-$("startBtn").onclick = startQuiz;
-$("revealBtn").onclick = reveal;
-$("nextBtn").onclick = nextQuestion;
-$("finishBtn").onclick = finish;
-$("finishBtn2").onclick = finish;
-$("restartBtn").onclick = () => {
-  $("end").classList.add("hidden");
-  $("start").classList.remove("hidden");
-};
-</script>
-</body>
-</html>
+  $("revealBtn").classList.add("hidden
