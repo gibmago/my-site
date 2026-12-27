@@ -109,10 +109,6 @@
     <button class="btn" id="restartBtn">スタート画面に戻る</button>
   </div>
 
-  <p class="note">
-    ※ 単語一覧は CEFR-J Wordlist Version 1.5（東京外国語大学 投野由紀夫研究室、Open Language Profiles 経由）を出題のたびにネットから参照しています。学年との対応は目安です（中学=A1、高校1年=A2、高校2年=B1、高校3年=B2）。<br>
-    ※ 日本語訳はGoogle翻訳で取得するため、誤訳や不自然な訳があり得ます。内容はAIの生成物ではなく機械翻訳であり、正確性の確認が必要です。
-  </p>
 </div>
 
 <script>
@@ -245,11 +241,11 @@ async function meaningsJa(w, pos, mainPos) {
   const bd = await fetchBd(w);
   const ok = bd !== null; // 品詞別の訳を取得できたか
   const hit = ok ? bd.find(x => x[0] === POS_EN[pos]) : null;
-  if (hit && Array.isArray(hit[1])) list = hit[1].slice(0, 3);
+  if (hit && Array.isArray(hit[1])) list = hit[1].slice(0, 6);
   if (pos === "動詞") {
     let v = "";
     for (let i = 0; i < 2 && !v; i++) { v = await translateJa("to " + w); if (!v) await new Promise(r => setTimeout(r, 600)); }
-    if (v) list = [v].concat(list.filter(t => t !== v)).slice(0, 3);
+    if (v) list = [v].concat(list.filter(t => t !== v)).slice(0, 6);
   }
   if (!list.length && pos === mainPos) {
     for (let i = 0; i < 2 && !list.length; i++) {
@@ -265,7 +261,7 @@ async function meaningsJa(w, pos, mainPos) {
 async function otherPos(w, mainPos) {
   const bd = (await fetchBd(w)) || [];
   return bd.filter(x => POS_JA[x[0]] && POS_JA[x[0]] !== mainPos && Array.isArray(x[1]) && x[1].length)
-    .slice(0, 3).map(x => ({ pos: POS_JA[x[0]], list: x[1].slice(0, 3) }));
+    .slice(0, 3).map(x => ({ pos: POS_JA[x[0]], list: x[1].slice(0, 6) }));
 }
 async function otherPosFull(w, mainPos) {
   const parts = await otherPos(w, mainPos);
