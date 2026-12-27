@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>英単語クイズ【大学入試によく出る単語】</title>
+<title>英単語クイズ</title>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -66,7 +66,7 @@
 
   <!-- スタート画面 -->
   <div id="start">
-    <h1>英単語クイズ【大学入試によく出る単語】</h1>
+    <h1>英単語クイズ</h1>
     <p class="sub">学年ごとの単語からランダムに出題します。「終わる」ボタンを押すまで続きます。</p>
 
     <p class="label-title">出題形式を選んでください</p>
@@ -110,9 +110,8 @@
   </div>
 
   <p class="note">
-    ※ 英単語・発音記号・英語の定義・例文は辞書API（dictionaryapi.dev）から事前に取得し、words.json に保存しています。日本語訳は、答えを表示するときなどにGoogle翻訳で取得します。機械翻訳のため、誤訳や不自然な訳があり得ます。<br>
-    ※ 出題候補は、学年ごとに入試で出やすい語を約200語ずつ選んだ目安です。一部は公開されている共通テスト・センター試験の出題回数集計（bitflap.app）を参考にしていますが、学年別の正式な出題データではありません。<br>
-    ※ 頻度（★）は英語の一般的な使用頻度で、大学入試での出題頻度ではありません。
+    ※ 単語一覧は CEFR-J Wordlist Version 1.5（東京外国語大学 投野由紀夫研究室、Open Language Profiles 経由）を出題のたびにネットから参照しています。学年との対応は目安です（中学=A1、高校1年=A2、高校2年=B1、高校3年=B2）。<br>
+    ※ 日本語訳はGoogle翻訳で取得するため、誤訳や不自然な訳があり得ます。内容はAIの生成物ではなく機械翻訳であり、正確性の確認が必要です。
   </p>
 </div>
 
@@ -127,8 +126,10 @@ window.addEventListener("error", function (e) {
 });
 
 // ===== 設定 =====
-// 英語データ（定義・例文・発音・品詞）。同じフォルダの words.json から読む
-const DATA_URL = "words.json";
+// 単語一覧：CEFR-J Wordlist（東京外国語大学 投野研究室）をネット上から読む
+const DATA_URL = "https://raw.githubusercontent.com/openlanguageprofiles/olp-en-cefrj/master/cefrj-vocabulary-profile-1.5.csv";
+const LEVEL = { "1": "A1", "2": "A2", "3": "B1", "4": "B2" };
+const POS_MAP = { noun: "名詞", verb: "動詞", adjective: "形容詞", adverb: "副詞", preposition: "前置詞", conjunction: "接続詞", pronoun: "代名詞", interjection: "間投詞" };
 // 日本語訳は Google翻訳の公開窓口で、必要なときだけ取得する
 const GT_URL = text => `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ja&dt=t&q=${encodeURIComponent(text)}`;
 const MT_URL = text => `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|ja`;
@@ -162,11 +163,31 @@ function fixVerb(t, pos) {
   return pos === "動詞" ? t.replace(/ること$/, "る") : t;
 }
 
+function parseCsv(t) {
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(f); f = ""; }
+    else if (c === "\n") { row.push(f); rows.push(row); row = []; f = ""; }
+    else if (c !== "\r") f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
 async function loadData() {
   if (DATA) return DATA;
-  const res = await fetch(DATA_URL, { cache: "no-cache" });
-  if (!res.ok) throw new Error("words.json の取得に失敗（" + res.status + "）");
-  DATA = await res.json();
+  const res = await fetch(DATA_URL);
+  if (!res.ok) throw new Error("単語一覧の取得に失敗（" + res.status + "）");
+  const rows = parseCsv(await res.text()).slice(1);
+  const out = [];
+  rows.forEach(r => {
+    const w = (r[0] || "").split("/")[0].trim(), pos = POS_MAP[(r[1] || "").trim()], lv = (r[2] || "").trim();
+    if (w && pos && /^[A-Za-z][A-Za-z'-]*$/.test(w)) out.push({ w, pos, lv });
+  });
+  if (!out.length) throw new Error("単語一覧が空です");
+  DATA = out;
   return DATA;
 }
 
@@ -295,19 +316,19 @@ async function startQuiz() {
   $("quiz").classList.remove("hidden");
   $("word").textContent = "";
   $("revealBtn").classList.add("hidden");
-  setStatus("単語データを読み込んでいます…");
+  setStatus("単語一覧を読み込んでいます…");
 
   count = 0;
   current = null;
   try {
     const data = await loadData();
-    const all = [];
-    ranges.forEach(r => (data.grades[r] || []).forEach(x => all.push(x)));
+    const lvs = ranges.map(r => LEVEL[r]);
+    const all = data.filter(x => lvs.includes(x.lv));
     if (!all.length) throw new Error("該当する単語がありません");
     pool = shuffle(all);
     pool.all = all.slice();
   } catch (e) {
-    setStatus("単語データ（words.json）を読み込めませんでした。eitango-quiz.html と同じ場所に words.json を置き、Webサーバー（GitHub Pagesなど）経由で開いてください。 [" + e.message + "]");
+    setStatus("単語一覧をネットから読み込めませんでした。通信状況を確認して、もう一度お試しください。[" + e.message + "]");
     return;
   }
   await nextQuestion();
@@ -321,13 +342,10 @@ async function reveal() {
   const box = $("resultBox");
 
   box.innerHTML = `
-    <p><strong>${esc(w.w)}</strong> <span class="pron">${esc(w.pron)}</span></p>
+    <p><strong>${esc(w.w)}</strong></p>
     <p><span class="pos">${esc(w.pos)}</span></p>
     <div id="jaArea"><p class="label">日本語訳を取得中…</p></div>
-    <div id="othArea"></div>
-    <p class="label">使用例</p>
-    <p class="ex">${esc(w.exSrc)}</p>
-    <p id="exJaArea"></p>`;
+    <div id="othArea"></div>`;
   box.classList.remove("hidden");
   $("revealBtn").classList.add("hidden");
   $("actions").classList.remove("hidden");
@@ -338,9 +356,6 @@ async function reveal() {
   $("jaArea").innerHTML = list.length
     ? (list.length > 1 ? `<ol>${list.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : `<p>${esc(list[0])}</p>`)
     : `<p class="label">（この品詞の訳は取得できませんでした）</p>`;
-
-  const exJa = await translateJa(w.exSrc);
-  if (current === w && exJa) $("exJaArea").innerHTML = `<p>（${esc(exJa)}）</p>`;
 
   // 他の品詞の用法：Google翻訳の品詞別の訳から、主品詞以外を表示（無ければ見出しも出さない）
   const parts = await otherPosFull(w.w, w.pos);
