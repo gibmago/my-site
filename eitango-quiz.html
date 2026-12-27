@@ -198,7 +198,7 @@ async function translateJa(text) {
 const POS_EN = { "名詞": "noun", "動詞": "verb", "形容詞": "adjective", "副詞": "adverb", "前置詞": "preposition", "接続詞": "conjunction", "代名詞": "pronoun", "間投詞": "interjection" };
 const MEAN_CACHE = new Map();
 // 単語の日本語の意味（短い訳語を最大3つ）。品詞が一致する訳語を優先し、無ければ単語そのものの訳
-async function meaningsJa(w, pos) {
+async function meaningsJa(w, pos, mainPos) {
   const key = w + "|" + pos;
   if (MEAN_CACHE.has(key)) return MEAN_CACHE.get(key);
   let list = [];
@@ -212,10 +212,13 @@ async function meaningsJa(w, pos) {
       if (hit && Array.isArray(hit[1])) list = hit[1].slice(0, 3);
     }
   } catch (e) { /* 次へ */ }
-  // 品詞の欄が無い場合は、単語そのものの訳で補う（他の品詞の訳は混ぜない）
-  if (!list.length) {
-    const t = await translateJa(w);
-    if (t) list = [t];
+  // 品詞の欄が無い場合のみ、主見出しの訳で補う（他の品詞の用法には使わない）
+  if (!list.length && pos === mainPos) {
+    for (let i = 0; i < 2 && !list.length; i++) {
+      const t = await translateJa(w);
+      if (t) list = [t];
+      else await new Promise(r => setTimeout(r, 800));
+    }
   }
   if (list.length) MEAN_CACHE.set(key, list);
   return list;
@@ -243,7 +246,7 @@ async function nextQuestion() {
     // 日→英：英単語を日本語にして表示（翻訳中は表示を出す）
     $("word").textContent = "…";
     $("revealBtn").classList.add("hidden");
-    const ja = (await meaningsJa(current.w, current.pos))[0] || current.w;
+    const ja = (await meaningsJa(current.w, current.pos, current.pos))[0] || current.w;
     if (current !== pool.current) { /* 途中で変わっても問題なし */ }
     $("word").textContent = ja || current.w;
     $("revealBtn").classList.remove("hidden");
@@ -302,7 +305,7 @@ async function reveal() {
   $("actions").classList.remove("hidden");
 
   // 日本語の意味を取得して差し込む（失敗しても英語の例文は表示されたまま）
-  const list = await meaningsJa(w.w, w.pos);
+  const list = await meaningsJa(w.w, w.pos, w.pos);
   if (!answered || current !== w) return;
   $("jaArea").innerHTML = list.length
     ? (list.length > 1 ? `<ol>${list.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : `<p>${esc(list[0])}</p>`)
@@ -313,7 +316,7 @@ async function reveal() {
 
   // 他の品詞の用法：その品詞の短い訳語を表示
   if (w.others.length) {
-    const parts = await Promise.all(w.others.map(async o => ({ pos: o.pos, list: await meaningsJa(w.w, o.pos) })));
+    const parts = await Promise.all(w.others.map(async o => ({ pos: o.pos, list: await meaningsJa(w.w, o.pos, w.pos) })));
     if (current === w && $("othArea")) {
       $("othArea").innerHTML = parts.filter(x => x.list.length)
         .map(x => `<p><span class="pos">${esc(x.pos)}</span>${esc(x.list.join("、"))}</p>`).join("");
