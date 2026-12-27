@@ -212,7 +212,11 @@ async function meaningsJa(w, pos) {
       if (hit && Array.isArray(hit[1])) list = hit[1].slice(0, 3);
     }
   } catch (e) { /* 次へ */ }
-  // 品詞の欄が無い場合は「取得できなかった」として扱う（他品詞の訳で代用しない）
+  // 品詞の欄が無い場合は、単語そのものの訳で補う（他の品詞の訳は混ぜない）
+  if (!list.length) {
+    const t = await translateJa(w);
+    if (t) list = [t];
+  }
   if (list.length) MEAN_CACHE.set(key, list);
   return list;
 }
