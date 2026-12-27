@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ギター コード押さえ方表示</title>
+<style>
+  :root { --bg:#f4efe7; --card:#fffdf9; --ink:#2b2622; --accent:#b5532c; --muted:#8a8078; --line:#dcd2c5; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif; background:var(--bg); color:var(--ink); }
+  header { max-width:1100px; margin:0 auto; padding:22px 24px 4px; }
+  h1 { font-size:20px; margin:0; }
+  header p { margin:4px 0 0; color:var(--muted); font-size:13px; }
+  .wrap { display:grid; grid-template-columns:1fr 1.2fr; gap:18px; max-width:1100px; margin:0 auto; padding:14px 24px 32px; }
+  @media (max-width:860px) { .wrap { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 18px; }
+  .card h2 { font-size:13px; margin:0 0 8px; color:var(--muted); letter-spacing:.06em; }
+  .section { margin-bottom:18px; }
+  .section:last-of-type { margin-bottom:0; }
+  .grid { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; }
+  .grid.q { grid-template-columns:repeat(4,1fr); }
+  .pats { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:6px 0 10px; }
+  button.opt { padding:8px 2px; border:1px solid var(--line); background:#fff; border-radius:8px; cursor:pointer; font-size:14px; color:var(--ink); font-family:inherit; line-height:1.3; }
+  button.opt small { font-size:11px; color:var(--muted); }
+  button.opt:hover:not(:disabled) { border-color:var(--accent); }
+  button.opt.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.opt.on small { color:#fbe3d8; }
+  button.opt:disabled { opacity:.35; cursor:not-allowed; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chips label { display:inline-flex; align-items:center; gap:4px; padding:5px 10px; border:1px solid var(--line); border-radius:20px; background:#fff; cursor:pointer; font-size:13px; }
+  .chips label.dis { opacity:.35; cursor:not-allowed; }
+  select { padding:7px 10px; border-radius:8px; border:1px solid var(--line); font-size:14px; background:#fff; font-family:inherit; min-width:200px; }
+  .reset { margin-top:16px; padding:7px 14px; border:1px solid var(--line); background:#fff; border-radius:8px; cursor:pointer; font-family:inherit; font-size:13px; }
+  .title { font-size:30px; font-weight:700; letter-spacing:.02em; }
+  .meta { color:var(--muted); font-size:13px; margin:4px 0 6px; }
+  .svgwrap { display:flex; justify-content:center; margin:8px 0 4px; overflow-x:auto; }
+  .fretstr { text-align:center; font-family:Consolas,monospace; font-size:15px; margin:6px 0 12px; }
+  .label { font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { padding:5px 6px; border-bottom:1px solid var(--line); text-align:center; }
+  th { color:var(--muted); font-weight:normal; }
+  .warn { color:#9a5b00; font-size:13px; margin-top:10px; }
+  .note { color:var(--muted); font-size:12px; margin-top:12px; }
+  .hint { color:var(--muted); font-size:14px; padding:40px 10px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ギター コード押さえ方表示</h1>
+  <p>ルート → コード種類 → （任意）テンション・分数コードの順に選択してください。</p>
+</header>
+
+<div class="wrap">
+  <div class="card">
+    <div class="section">
+      <h2>① ルート</h2>
+      <div class="grid" id="roots"></div>
+    </div>
+    <div class="section">
+      <h2>② コード種類</h2>
+      <div class="grid q" id="quals"></div>
+    </div>
+    <div class="section">
+      <h2>③ テンション（任意・複数可）</h2>
+      <div class="chips" id="exts"></div>
+    </div>
+    <div class="section">
+      <h2>④ 分数コードのベース音（任意）</h2>
+      <select id="bass"></select>
+    </div>
+    <button class="reset" id="reset">リセット</button>
+  </div>
+
+  <div class="card" id="out"></div>
+</div>
+
+<script>
+// ===== データ定義 =====
+const NOTES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const DISP = n => n.replace('#','♯');
+// 開放弦の音。インデックス0が6弦、5が1弦: E A D G B E
+const OPEN = [4, 9, 2, 7, 11, 4];
+const MAX_PATTERNS = 5;
+
+// req: 必須構成音, opt: 省略可能な構成音（ルートからの半音数）
+const QUALITIES = [
+  {id:'maj',  label:'メジャー',       suffix:'',        req:[0,4],        opt:[7]},
+  {id:'m',    label:'マイナー',       suffix:'m',       req:[0,3],        opt:[7]},
+  {id:'7',    label:'セブンス',       suffix:'7',       req:[0,4,10]},
+  {id:'M7',   label:'メジャー7',      suffix:'maj7',    req:[0,4,11]},
+  {id:'m7',   label:'マイナー7',      suffix:'m7',      req:[0,3,10]},
+  {id:'mM7',  label:'マイナーMaj7',   suffix:'m(maj7)', req:[0,3,11]},
+  {id:'m7b5', label:'m7(♭5)',         suffix:'m7b5',    req:[0,3,6,10]},
+  {id:'dim',  label:'dim',            suffix:'dim',     req:[0,3,6]},
+  {id:'dim7', label:'dim7',           suffix:'dim7',    req:[0,3,6,9]},
+  {id:'aug',  label:'aug',            suffix:'aug',     req:[0,4,8]},
+  {id:'sus2', label:'sus2',           suffix:'sus2',    req:[0,2,7]},
+  {id:'sus4', label:'sus4',           suffix:'sus4',    req:[0,5,7]},
+  {id:'7sus4',label:'7sus4',          suffix:'7sus4',   req:[0,5,10], opt:[7]},
+  {id:'6',    label:'6',              suffix:'6',       req:[0,4,9],     opt:[7]},
+  {id:'m6',   label:'m6',             suffix:'m6',      req:[0,3,9],     opt:[7]},
+  {id:'7#5',  label:'7(♯5)',          suffix:'7#5',     req:[0,4,8,10]},
+  {id:'add9', label:'add9',           suffix:'add9',    req:[0,4,2],     opt:[7]},
+  {id:'9',    label:'9',              suffix:'9',       req:[0,4,10,2],  opt:[7]},
+  {id:'M9',   label:'Maj9',           suffix:'maj9',    req:[0,4,11,2],  opt:[7]},
+  {id:'m9',   label:'m9',             suffix:'m9',      req:[0,3,10,2],  opt:[7]},
+  {id:'11',   label:'11',             suffix:'11',      req:[0,4,10,5],  opt:[7]},
+  {id:'m11',  label:'m11',            suffix:'m11',     req:[0,3,10,5],  opt:[7]},
+  {id:'13',   label:'13',             suffix:'13',      req:[0,4,10,9],  opt:[2]},
+  {id:'m13',  label:'m13',            suffix:'m13',     req:[0,3,10,9],  opt:[2]}
+];
+
+// テンション（pc: ルートからの半音数, drops: 置き換えで消える構成音）
+const EXTS = [
+  {id:'b9',  label:'♭9',  pc:1},
+  {id:'9',   label:'9',   pc:2},
+  {id:'#9',  label:'♯9',  pc:3},
+  {id:'11',  label:'11',  pc:5},
+  {id:'#11', label:'♯11', pc:6},
+  {id:'b5',  label:'♭5',  pc:6, drops:7},
+  {id:'#5',  label:'♯5',  pc:8, drops:7},
+  {id:'b13', label:'♭13', pc:8},
+  {id:'13',  label:'13',  pc:9}
+];
+
+// ===== 状態 =====
+const state = { root:null, q:null, exts:new Set(), bass:null, pat:0, key:null };
+const $ = id => document.getElementById(id);
+
+// ===== 構成音の組み立て =====
+function buildTones(root, q, extIds, bass) {
+  const req = new Set(q.req);
+  const opt = new Set(q.opt || []);
+  extIds.forEach(id => {
+    const e = EXTS.find(x => x.id === id);
+    if (e.drops !== undefined) opt.delete(e.drops);
+    req.add(e.pc);
+  });
+  [...opt].forEach(i => { if (req.has(i)) opt.delete(i); });
+
+  const R = [...req].map(i => (root + i) % 12);
+  const O = [...opt].map(i => (root + i) % 12);
+  if (bass !== null && !R.includes(bass) && !O.includes(bass)) R.push(bass);
+  return { root, R, O, S: new Set([...R, ...O]), bass };
+}
+
+// ===== 押さえ方の探索 =====
+function evaluate(frets, b, t) {
+  const sounding = [];
+  for (let s = 0; s < 6; s++) {
+    if (frets[s] !== null) sounding.push({ s, f: frets[s], pc: (OPEN[s] + frets[s]) % 12 });
+  }
+  if (sounding.length < 4) return null;
+
+  const fr = sounding.filter(x => x.f > 0).map(x => x.f);
+  let minF = 0, maxF = 0;
+  if (fr.length) {
+    minF = Math.min(...fr); maxF = Math.max(...fr);
+    if (maxF - minF > 3) return null;          // 押さえ幅は4フレット以内
+  }
+  const groups = new Set(fr).size;
+  if (groups > 4) return null;                  // 指は4本まで
+  if (t.bass !== null && sounding[0].pc !== t.bass) return null; // 分数コード: ベースは最低音
+
+  const pcs = new Set(sounding.map(x => x.pc));
+  let score = 0;
+  t.R.forEach(r => { if (!pcs.has(r)) score += 30; });
+  t.O.forEach(o => { if (!pcs.has(o)) score += 4; });
+  if (t.bass === null && sounding[0].pc !== t.root) score += 12;
+  for (let s = 0; s < 6; s++) {
+    if (frets[s] === null) score += (s >= 1 && s <= 4) ? 8 : 3;
+  }
+  score += b * 1.5 + (maxF - minF) * 1 + groups * 1.5 + fr.length * 0.5;
+  return { score, frets: frets.slice() };
+}
+
+// 最低フレット（開放は0）
+function lowestFret(frets) {
+  const fr = frets.filter(f => f > 0);
+  return fr.length ? Math.min(...fr) : 0;
+}
+
+// 候補を集め、最低フレットの小さい順に上位を返す
+function findVoicings(t) {
+  const cands = new Map();
+  for (let b = 0; b <= 9; b++) {
+    const opts = [];
+    for (let s = 0; s < 6; s++) {
+      const list = [null];
+      for (let f = 0; f <= b + 3; f++) {
+        if (f > 0 && f < Math.max(1, b)) continue;
+        if (t.S.has((OPEN[s] + f) % 12)) list.push(f);
+      }
+      opts.push(list);
+    }
+    const cur = [null, null, null, null, null, null];
+    const rec = s => {
+      if (s === 6) {
+        const c = evaluate(cur, b, t);
+        if (c) {
+          const k = c.frets.join(',');
+          if (!cands.has(k) || cands.get(k).score > c.score) cands.set(k, c);
+        }
+        return;
+      }
+      for (const f of opts[s]) { cur[s] = f; rec(s + 1); }
+    };
+    rec(0);
+  }
+  // 表示窓（4フレット）の開始位置ごとに最良の候補を1つ選ぶ → 窓が重複しない
+  const bestByWin = new Map();
+  for (const c of cands.values()) {
+    const w = Math.max(1, lowestFret(c.frets));
+    if (!bestByWin.has(w) || bestByWin.get(w).score > c.score) bestByWin.set(w, c);
+  }
+  const list = [...bestByWin.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .slice(0, MAX_PATTERNS)
+    .map(([w, c]) => ({ ...c, win: w }));
+  return list.map(assignFingers);
+}
+
+// 指番号の割り当て（低いフレット順に1,2,3,4）とバレーの判定
+function assignFingers(sol) {
+  const fretted = [];
+  sol.frets.forEach((f, s) => { if (f > 0) fretted.push({ s, f }); });
+  const groupFrets = [...new Set(fretted.map(x => x.f))].sort((a, b) => a - b);
+  const fingerOf = {};
+  let barre = null;
+  groupFrets.forEach((fr, idx) => {
+    const strs = fretted.filter(x => x.f === fr).map(x => x.s);
+    strs.forEach(s => fingerOf[s] = idx + 1);
+    if (idx === 0 && strs.length >= 2) {
+      const lo = Math.min(...strs), hi = Math.max(...strs);
+      if (hi - lo + 1 === strs.length) barre = { fret: fr, from: lo, to: hi };
+    }
+  });
+  return { ...sol, fingerOf, barre };
+}
+
+// ===== 描画（横向き: 1弦が上、6弦が下） =====
+function diagramSVG(sol) {
+  const W = 370, H = 240, left = 84, fretW = 56, top = 40, strGap = 32;
+  const fr = sol.frets.filter(f => f > 0);
+  const minF = fr.length ? Math.min(...fr) : 1;
+  const showNut = minF <= 1;
+  const start = showNut ? 1 : minF;
+  const endX = left + 4 * fretW;
+  const colX = f => left + (f - start + 0.5) * fretW;   // フレットの中央
+  const strY = i => top + (5 - i) * strGap;             // i=0が6弦(下), i=5が1弦(上)
+  const topY = strY(5), botY = strY(0);
+
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif">`;
+
+  // 弦名ラベル
+  for (let i = 0; i < 6; i++) {
+    s += `<text x="10" y="${strY(i) + 4}" font-size="12" fill="#8a8078">${6 - i}弦</text>`;
+  }
+
+  // フレット線・ナット
+  if (showNut) s += `<rect x="${left - 4}" y="${topY - 6}" width="6" height="${botY - topY + 12}" fill="#2b2622"/>`;
+  for (let k = 1; k <= 4; k++) {
+    s += `<line x1="${left + k * fretW}" y1="${topY}" x2="${left + k * fretW}" y2="${botY}" stroke="#b9ad9e" stroke-width="1.5"/>`;
+  }
+
+  // 弦（6弦ほど太い）
+  for (let i = 0; i < 6; i++) {
+    s += `<line x1="${left}" y1="${strY(i)}" x2="${endX}" y2="${strY(i)}" stroke="#6b5e52" stroke-width="${1 + (5 - i) * 0.3}"/>`;
+  }
+
+  // 開放・ミュート記号（ナットの左側）
+  for (let i = 0; i < 6; i++) {
+    const f = sol.frets[i];
+    if (f === null) s += `<text x="${left - 18}" y="${strY(i) + 5}" text-anchor="middle" font-size="15" fill="#8a8078">×</text>`;
+    else if (f === 0) s += `<circle cx="${left - 18}" cy="${strY(i)}" r="5" fill="none" stroke="#2b2622" stroke-width="1.5"/>`;
+  }
+
+  // バレー
+  if (sol.barre) {
+    const b = sol.barre;
+    const x = colX(b.fret);
+    const y1 = strY(b.to), y2 = strY(b.from);
+    s += `<rect x="${x - 10}" y="${y1 - 10}" width="20" height="${y2 - y1 + 20}" rx="10" fill="#b5532c"/>`;
+    s += `<text x="${x}" y="${(y1 + y2) / 2 + 4.5}" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">1</text>`;
+  }
+
+  // 運指の点
+  for (let i = 0; i < 6; i++) {
+    const f = sol.frets[i];
+    if (!f) continue;
+    if (sol.barre && i >= sol.barre.from && i <= sol.barre.to && f === sol.barre.fret) continue;
+    const cx = colX(f), cy = strY(i);
+    s += `<circle cx="${cx}" cy="${cy}" r="11" fill="#b5532c"/>`;
+    s += `<text x="${cx}" y="${cy + 4.5}" text-anchor="middle" font-size="13" font-weight="bold" fill="#fff">${sol.fingerOf[i]}</text>`;
+  }
+
+  // フレット番号
+  s += `<text x="${left}" y="${H - 6}" font-size="12" fill="#8a8078">${showNut ? 'ナット側から表示' : minF + 'フレット付近'}</text>`;
+  s += `</svg>`;
+  return s;
+}
+
+function minFretLabel(sol) {
+  const w = sol.win;
+  return w === 1 ? '1〜4フレット' : w + '〜' + (w + 3) + 'フレット';
+}
+
+function render() {
+  // ボタン・チェックの状態反映
+  rootBtns.forEach((b, i) => b.classList.toggle('on', state.root === i));
+  qualBtns.forEach((b, i) => {
+    b.disabled = state.root === null;
+    b.classList.toggle('on', state.q === QUALITIES[i].id);
+  });
+  extBoxes.forEach((cb, i) => {
+    cb.checked = state.exts.has(EXTS[i].id);
+    cb.disabled = state.root === null;
+    cb.parentElement.classList.toggle('dis', state.root === null);
+  });
+  bassSel.disabled = state.root === null;
+  bassSel.value = state.bass === null ? '' : String(state.bass);
+
+  const out = $('out');
+  if (state.root === null || !state.q) {
+    out.innerHTML = '<p class="hint">左のパネルで「ルート」→「コード種類」を選択すると<br>押さえ方が表示されます。</p>';
+    return;
+  }
+
+  // コードが変わったらパターン選択をリセット
+  const key = [state.root, state.q, [...state.exts].sort().join(','), state.bass].join('|');
+  if (key !== state.key) { state.key = key; state.pat = 0; }
+
+  const q = QUALITIES.find(x => x.id === state.q);
+  const extIds = EXTS.filter(e => state.exts.has(e.id)).map(e => e.id);
+  const extLabels = extIds.map(id => EXTS.find(e => e.id === id).label);
+  const name = DISP(NOTES[state.root]) + q.suffix
+             + (extLabels.length ? '(' + extLabels.join(',') + ')' : '')
+             + (state.bass !== null && state.bass !== state.root ? '/' + DISP(NOTES[state.bass]) : '');
+
+  const t = buildTones(state.root, q, extIds, state.bass);
+  const toneNames = [...t.R, ...t.O].map(p => DISP(NOTES[p])).join(' ・ ');
+  const sols = findVoicings(t);
+
+  if (!sols.length) {
+    out.innerHTML = `<div class="title">${name}</div><div class="meta">構成音: ${toneNames}</div>
+      <p class="hint">この組み合わせで押さえられる形が見つかりませんでした。<br>テンションを減らすか、ベース音を変えてみてください。</p>`;
+    return;
+  }
+
+  const idx = Math.min(state.pat, sols.length - 1);
+  const sol = sols[idx];
+
+  const pats = sols.map((p, i) =>
+    `<button class="opt ${i === idx ? 'on' : ''}" onclick="setPat(${i})">パターン${i + 1}<br><small>${minFretLabel(p)}</small></button>`
+  ).join('');
+
+  // 弦別表（1弦→6弦）
+  let rows = '';
+  for (let i = 5; i >= 0; i--) {
+    const f = sol.frets[i];
+    const noteName = f === null ? '—' : DISP(NOTES[(OPEN[i] + f) % 12]);
+    const fing = f === null ? '×' : (f === 0 ? '開放' : (sol.fingerOf[i] || ''));
+    rows += `<tr><td>${6 - i}弦</td><td>${f === null ? 'ミュート' : f}</td><td>${noteName}</td><td>${fing}</td></tr>`;
+  }
+
+  // 実際に鳴る音の確認
+  const soundPcs = new Set(sol.frets.map((f, i) => f === null ? null : (OPEN[i] + f) % 12).filter(x => x !== null));
+  const missing = t.R.filter(r => !soundPcs.has(r)).map(p => DISP(NOTES[p]));
+  const fretStr = [5, 4, 3, 2, 1, 0].map(i => sol.frets[i] === null ? 'x' : String(sol.frets[i])).join(' - ');
+
+  out.innerHTML = `
+    <div class="title">${name}</div>
+    <div class="meta">構成音: ${toneNames}　／　候補 ${sols.length} 件（フレットの小さい順）</div>
+    <div class="label">押さえ方を選択</div>
+    <div class="pats">${pats}</div>
+    <div class="svgwrap">${diagramSVG(sol)}</div>
+    <div class="fretstr">フレット（1弦→6弦）: ${fretStr}</div>
+    <table>
+      <tr><th>弦</th><th>フレット</th><th>音名</th><th>指</th></tr>
+      ${rows}
+    </table>
+    ${missing.length ? `<div class="warn">※ 指が届かないため省略: ${missing.join(' ・ ')}</div>` : ''}
+    <div class="note">※ 自動生成した例です。実際の押さえ方とは異なる場合があります。</div>`;
+}
+
+// パターン選択（ボタンから呼び出し）
+window.setPat = i => { state.pat = i; render(); };
+
+// ===== UI 初期化（一度だけ生成） =====
+const rootBtns = [];
+const rootsEl = $('roots');
+NOTES.forEach((n, i) => {
+  const b = document.createElement('button');
+  b.className = 'opt';
+  b.textContent = DISP(n);
+  b.onclick = () => { state.root = i; render(); };
+  rootsEl.appendChild(b);
+  rootBtns.push(b);
+});
+
+const qualBtns = [];
+const qualsEl = $('quals');
+QUALITIES.forEach(q => {
+  const b = document.createElement('button');
+  b.className = 'opt';
+  b.textContent = q.label;
+  b.onclick = () => { if (state.root === null) return; state.q = q.id; render(); };
+  qualsEl.appendChild(b);
+  qualBtns.push(b);
+});
+
+const extBoxes = [];
+const extsEl = $('exts');
+EXTS.forEach(e => {
+  const lab = document.createElement('label');
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.onchange = () => { cb.checked ? state.exts.add(e.id) : state.exts.delete(e.id); render(); };
+  lab.appendChild(cb);
+  lab.appendChild(document.createTextNode(e.label));
+  extsEl.appendChild(lab);
+  extBoxes.push(cb);
+});
+
+const bassSel = $('bass');
+bassSel.add(new Option('なし（ルートがベース）', ''));
+NOTES.forEach((n, i) => bassSel.add(new Option(DISP(n), String(i))));
+bassSel.onchange = () => { state.bass = bassSel.value === '' ? null : +bassSel.value; render(); };
+
+$('reset').onclick = () => { state.root = null; state.q = null; state.exts.clear(); state.bass = null; state.pat = 0; state.key = null; render(); };
+
+render();
+</script>
+</body>
+</html>
