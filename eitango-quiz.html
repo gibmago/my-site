@@ -224,6 +224,12 @@ async function meaningsJa(w, pos, mainPos) {
   const bd = await fetchBd(w);
   const hit = bd.find(x => x[0] === POS_EN[pos]);
   if (hit && Array.isArray(hit[1])) list = hit[1].slice(0, 3);
+  // 動詞は "to + 原形" で訳し、動詞としての訳（〜する）を先頭にする
+  if (pos === "動詞") {
+    let v = "";
+    for (let i = 0; i < 2 && !v; i++) { v = await translateJa("to " + w); if (!v) await new Promise(r => setTimeout(r, 600)); }
+    if (v) list = [v].concat(list.filter(t => t !== v)).slice(0, 3);
+  }
   if (!list.length && pos === mainPos) {
     for (let i = 0; i < 2 && !list.length; i++) {
       const t = await translateJa(w);
@@ -238,6 +244,11 @@ async function otherPos(w, mainPos) {
   const bd = await fetchBd(w);
   return bd.filter(x => POS_JA[x[0]] && POS_JA[x[0]] !== mainPos && Array.isArray(x[1]) && x[1].length)
     .slice(0, 3).map(x => ({ pos: POS_JA[x[0]], list: x[1].slice(0, 3) }));
+}
+async function otherPosFull(w, mainPos) {
+  const parts = await otherPos(w, mainPos);
+  for (const p of parts) if (p.pos === "動詞") p.list = await meaningsJa(w, "動詞", mainPos);
+  return parts;
 }
 
 // ===== 出題 =====
@@ -331,7 +342,7 @@ async function reveal() {
   if (current === w && exJa) $("exJaArea").innerHTML = `<p>（${esc(exJa)}）</p>`;
 
   // 他の品詞の用法：Google翻訳の品詞別の訳から、主品詞以外を表示（無ければ見出しも出さない）
-  const parts = await otherPos(w.w, w.pos);
+  const parts = await otherPosFull(w.w, w.pos);
   if (current === w && answered && $("othArea") && parts.length) {
     $("othArea").innerHTML = `<p class="label">他の品詞の用法</p>` + parts
       .map(x => `<p><span class="pos">${esc(x.pos)}</span>${esc(fixVerb(x.list.join("、"), x.pos))}</p>`).join("");
