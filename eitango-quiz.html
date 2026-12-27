@@ -206,15 +206,13 @@ async function meaningsJa(w, pos) {
     const r = await fetch(GT_URL(w) + "&dt=bd");
     if (r.ok) {
       const g = await r.json();
-      const main = Array.isArray(g[0]) ? g[0].map(s => (s && s[0]) || "").join("").trim() : "";
       const bd = Array.isArray(g[1]) ? g[1] : [];
-      const hit = bd.find(b => b[0] === POS_EN[pos]) || bd[0];
+      // 品詞が一致する欄だけを使う（別の品詞の訳は混ぜない）
+      const hit = bd.find(x => x[0] === POS_EN[pos]);
       if (hit && Array.isArray(hit[1])) list = hit[1].slice(0, 3);
-      if (main && !list.includes(main)) list.unshift(main);
-      list = list.slice(0, 3);
     }
   } catch (e) { /* 次へ */ }
-  if (!list.length) { const t = await translateJa(w); if (t) list = [t]; }
+  // 品詞の欄が無い場合は「取得できなかった」として扱う（他品詞の訳で代用しない）
   if (list.length) MEAN_CACHE.set(key, list);
   return list;
 }
@@ -241,7 +239,7 @@ async function nextQuestion() {
     // 日→英：英単語を日本語にして表示（翻訳中は表示を出す）
     $("word").textContent = "…";
     $("revealBtn").classList.add("hidden");
-    const ja = (await meaningsJa(current.w, current.pos))[0];
+    const ja = (await meaningsJa(current.w, current.pos))[0] || current.w;
     if (current !== pool.current) { /* 途中で変わっても問題なし */ }
     $("word").textContent = ja || current.w;
     $("revealBtn").classList.remove("hidden");
@@ -304,7 +302,7 @@ async function reveal() {
   if (!answered || current !== w) return;
   $("jaArea").innerHTML = list.length
     ? (list.length > 1 ? `<ol>${list.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : `<p>${esc(list[0])}</p>`)
-    : `<p class="label">（翻訳を取得できませんでした）</p>`;
+    : `<p class="label">（この品詞の訳は取得できませんでした）</p>`;
 
   const exJa = await translateJa(w.exSrc);
   if (current === w && exJa) $("exJaArea").innerHTML = `<p>（${esc(exJa)}）</p>`;
