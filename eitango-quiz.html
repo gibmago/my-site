@@ -69,6 +69,12 @@
     <h1>英単語クイズ</h1>
     <p class="sub">学年ごとの単語からランダムに出題します。「終わる」ボタンを押すまで続きます。</p>
 
+    <p class="label-title">出題の種類を選んでください</p>
+    <div class="opt-group two">
+      <label><input type="radio" name="kind" value="word" checked><span>英単語</span></label>
+      <label><input type="radio" name="kind" value="phrase"><span>熟語（慣用句・句動詞）</span></label>
+    </div>
+
     <p class="label-title">出題形式を選んでください</p>
     <div class="opt-group two">
       <label><input type="radio" name="mode" value="en2ja" checked><span>英語 → 日本語</span></label>
@@ -133,6 +139,8 @@ const MT_URL = text => `https://api.mymemory.translated.net/get?q=${encodeURICom
 // ===== 状態 =====
 const $ = id => document.getElementById(id);
 let DATA = null;
+let PHRASES = null;
+let kind = "word";
 let pool = [];
 let current = null;
 let answered = false;
@@ -185,6 +193,38 @@ async function loadData() {
   if (!out.length) throw new Error("単語一覧が空です");
   DATA = out;
   return DATA;
+}
+
+const PH_BASE = "https://raw.githubusercontent.com/agnremote-code/english-teaching-datasets/main/data/";
+async function loadPhrases() {
+  if (PHRASES) return PHRASES;
+  const get = async f => {
+    const r = await fetch(PH_BASE + f);
+    if (!r.ok) throw new Error("熟語一覧の取得に失敗（" + r.status + "）");
+    return parseCsv(await r.text()).slice(1);
+  };
+  const [idi, phv] = await Promise.all([get("english-idioms.csv"), get("english-phrasal-verbs.csv")]);
+  const map = new Map();
+  const add = (w, pos, lv, mean) => {
+    const k = w.trim().toLowerCase(); if (!k || !lv) return;
+    if (!map.has(k)) map.set(k, { w: w.trim(), pos, lv: lv.trim(), phrase: true, means: [] });
+    const o = map.get(k); if (mean && o.means.length < 3 && !o.means.includes(mean)) o.means.push(mean);
+  };
+  idi.forEach(r => add(r[0] || "", "熟語", r[2] || "", r[1] || ""));
+  phv.forEach(r => add(r[0] || "", "句動詞", r[1] || "", r[3] || ""));
+  PHRASES = [...map.values()];
+  if (!PHRASES.length) throw new Error("熟語一覧が空です");
+  return PHRASES;
+}
+// 熟語の日本語：語句の訳と、英語の意味の訳（最大3つ）
+async function phraseJa(p) {
+  if (p.ja) return p.ja;
+  let ja = await translateJa(p.w);
+  if (!ja) { await new Promise(r => setTimeout(r, 800)); ja = await translateJa(p.w); }
+  const ms = [];
+  for (const m of p.means) { const t = await translateJa(m); if (t) ms.push(t); }
+  if (ja) p.ja = { ja, ms };
+  return { ja, ms };
 }
 
 // 英語→日本語の翻訳。失敗時は空文字（英語だけで表示する）
@@ -291,7 +331,9 @@ async function nextQuestion() {
     // 日→英：英単語を日本語にして表示（翻訳中は表示を出す）
     $("word").textContent = "…";
     $("revealBtn").classList.add("hidden");
-    const ja = (await meaningsJa(current.w, current.pos, current.pos))[0] || current.w;
+    const cq = current;
+    const ja = cq.phrase ? ((await phraseJa(cq)).ms[0] || (await phraseJa(cq)).ja) : (await meaningsJa(cq.w, cq.pos, cq.pos))[0];
+    if (cq !== current) return;
     if (current !== pool.current) { /* 途中で変わっても問題なし */ }
     $("word").textContent = ja || current.w;
     $("revealBtn").classList.remove("hidden");
@@ -300,6 +342,7 @@ async function nextQuestion() {
 
 async function startQuiz() {
   mode = document.querySelector('input[name="mode"]:checked').value;
+  kind = document.querySelector('input[name="kind"]:checked').value;
   const ranges = [...document.querySelectorAll('input[name="range"]:checked')].map(i => i.value);
   if (!ranges.length) {
     $("rangeError").textContent = "出題範囲を1つ以上選んでください。";
@@ -312,13 +355,14 @@ async function startQuiz() {
   $("quiz").classList.remove("hidden");
   $("word").textContent = "";
   $("revealBtn").classList.add("hidden");
-  setStatus("単語一覧を読み込んでいます…");
+  setStatus(kind === "phrase" ? "熟語一覧を読み込んでいます…" : "単語一覧を読み込んでいます…");
 
   count = 0;
   current = null;
   try {
-    const data = await loadData();
+    const data = kind === "phrase" ? await loadPhrases() : await loadData();
     const lvs = ranges.map(r => LEVEL[r]);
+    if (kind === "phrase" && lvs.includes("B2")) lvs.push("C1");
     const all = data.filter(x => lvs.includes(x.lv));
     if (!all.length) throw new Error("該当する単語がありません");
     pool = shuffle(all);
@@ -346,6 +390,14 @@ async function reveal() {
   $("revealBtn").classList.add("hidden");
   $("actions").classList.remove("hidden");
 
+  if (w.phrase) {
+    const r = await phraseJa(w);
+    if (!answered || current !== w) return;
+    $("jaArea").innerHTML = r.ja
+      ? `<p>${esc(r.ja)}</p>` + (r.ms.length ? `<p class="label">意味</p><ol>${r.ms.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : "")
+      : `<p class="label">（訳は取得できませんでした）</p>`;
+    return;
+  }
   // 日本語の意味を取得して差し込む（失敗しても英語の例文は表示されたまま）
   const list = await meaningsJa(w.w, w.pos, w.pos);
   if (!answered || current !== w) return;
